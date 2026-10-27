@@ -1,0 +1,82 @@
+"""An outside consumer can type-check against the installed public SDK."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+
+def test_installed_types(consumers):
+    for kind in ("wheel", "sdist"):
+        consumer = consumers(kind, "public types mismatch")
+        example = consumer.directory / "example.py"
+        example.write_text(
+            "from collections.abc import Sequence\n"
+            "from typing import Callable\n"
+            "from tutr import __version__\n"
+            "from tutr.cli import main\n"
+            "version: str = __version__\n"
+            "entry: Callable[[Sequence[str] | None], int] = main\n"
+        )
+        config = consumer.directory / "pyrightconfig.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "typeCheckingMode": "strict",
+                    "include": ["example.py"],
+                    "venvPath": str(consumer.directory),
+                    "venv": "venv",
+                }
+            )
+        )
+        env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        env.pop("PYTHONHOME", None)
+        env.pop("VIRTUAL_ENV", None)
+        env["PYRIGHT_PYTHON_GLOBAL_NODE"] = "on"
+        prefix = [
+            "uv",
+            "run",
+            "--no-project",
+            "--isolated",
+            "--python",
+            "3.12.11",
+            "--with",
+            "pyright==1.1.410",
+            "python",
+            "-c",
+            # verifytypes discovers Python on PATH even with --pythonpath.
+            "import os, sys; "
+            "from pyright.cli import main; "
+            "os.environ['PATH'] = sys.argv[1] + os.pathsep + os.environ['PATH']; "
+            "raise SystemExit(main(sys.argv[2:]))",
+            str(consumer.python.parent),
+            "--pythonpath",
+            str(consumer.python),
+        ]
+        for arguments in (
+            [str(example)],
+            ["--verifytypes", "tutr", "--ignoreexternal"],
+        ):
+            result = subprocess.run(
+                [*prefix, *arguments, "--outputjson"],
+                cwd=consumer.directory,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+                timeout=180,
+            )
+            assert result.returncode == 0, (result.stdout, result.stderr)
+            report = json.loads(result.stdout)
+            assert report["generalDiagnostics"] == []
+            assert (
+                report["summary"]["errorCount"]
+                == report["summary"]["warningCount"]
+                == 0
+            )
+            if "--verifytypes" in arguments:
+                assert report["typeCompleteness"]["completenessScore"] == 1
+                assert Path(
+                    report["typeCompleteness"]["packageRootDirectory"]
+                ).is_relative_to(consumer.directory / "venv")
