@@ -1,0 +1,3 @@
+Tutr SDK and CLI foundation.
+
+Display command-line help and the installed package version.

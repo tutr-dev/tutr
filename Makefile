@@ -1,16 +1,33 @@
 # The checks every pull request must pass. Agents, CI and people all run: make check
 #
-# The real package checks are not installed yet. Keep this seed fail-closed.
-
-# Every future check uses this pinned runtime wrapper.
-RUN ?= uv run --locked --python 3.12.11
+# Every check uses the same locked tools and Python version.
+RUN = uv run --locked --python 3.12.11
 
 # Tests that start a server read their port from TEST_PORT.
 TEST_PORT ?= 8765
 export TEST_PORT
 
-.PHONY: check
+# Pyright must use the contributor's installed Node, checked below.
+export PYRIGHT_PYTHON_GLOBAL_NODE = on
+export PYRIGHT_PYTHON_NODEJS_WHEEL = off
 
-check:
-	@echo "Setup pending: define and install the real validation checks for this repository."
-	@exit 1
+.PHONY: check runtime lock lint types test
+
+check: runtime lock lint types test
+
+runtime:
+	$(RUN) python -c 'import subprocess, sys; assert sys.version_info[:3] == (3, 12, 11), sys.version; assert subprocess.check_output(["uv", "--version"], text=True).split()[1] == "0.9.9"; assert subprocess.check_output(["node", "--version"], text=True).strip() == "v22.20.0"'
+
+lock:
+	$(RUN) uv lock --check
+
+lint:
+	$(RUN) ruff check .
+	$(RUN) ruff format --check .
+
+types:
+	$(RUN) pyright
+
+# These tests build both artefacts and check clean, outside-checkout consumers.
+test:
+	$(RUN) pytest -q

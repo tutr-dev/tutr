@@ -1,0 +1,41 @@
+[build-system]
+requires = ["uv_build==0.9.9"]
+build-backend = "uv_build"
+
+[project]
+name = "tutr"
+version = "0.1.0.dev0"
+description = "Typed SDK and CLI foundation for Tutr"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+tutr = "tutr.cli:main"
+
+[dependency-groups]
+dev = [
+    "pyright==1.1.410",
+    "pytest==8.4.2",
+    "ruff==0.15.13",
+]
+
+[tool.uv]
+required-version = "==0.9.9"
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+
+[tool.ruff]
+required-version = "==0.15.13"
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
