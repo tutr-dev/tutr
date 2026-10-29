@@ -27,7 +27,7 @@ The runtime package uses only Python's standard library. Node supports the devel
 
 ## Strategy
 
-The strategy repository is `tutr-dev/tutr-strategy`, checked out beside this folder as `../tutr-strategy`.
+[Tutr strategy](https://github.com/tutr-dev/tutr-strategy) is checked out beside this folder as `../tutr-strategy`. Its Codex procedures manage intake, design, delivery and close-out.
 
 ## Checks
 
@@ -42,4 +42,4 @@ Checks validate the runtime pins, lockfile, Ruff lint and formatting, Pyright an
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) and [REVIEW.md](REVIEW.md). Claude orchestrates, Codex builds, and the owner merges each pull request.
+Read [AGENTS.md](AGENTS.md) and [REVIEW.md](REVIEW.md). Codex coordinates delivery and independent review. The owner merges every pull request.
