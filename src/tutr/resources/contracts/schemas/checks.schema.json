@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentcourses.io/schemas/1.0.0/checks.schema.json",
+  "title": "Agent Courses checks",
+  "type": "array",
+  "items": {
+    "$ref": "https://agentcourses.io/schemas/1.0.0/checks.schema.json#/$defs/declaration"
+  },
+  "$defs": {
+    "declaration": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "allOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$(?![\\s\\S])",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "not": {
+                "const": "explain-back"
+              }
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "command",
+            "observe"
+          ]
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verify": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        "network": {
+          "type": "boolean"
+        },
+        "script": {
+          "type": "string"
+        },
+        "interpreter": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f]+$(?![\\s\\S])"
+        },
+        "scope": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?![A-Za-z]:)(?!/)(?!.*[\\\\*?\\[\\]{}:\\x00-\\x1f\\x7f])(?!(.*\\/)?\\.{1,2}(/|$))(?!(.*\\/)?(?:\\.agents|\\.git)(/|$))[^/]+(/[^/]+)*$(?![\\s\\S])"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "verify"
+      ],
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "observe"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "run"
+                  ]
+                },
+                {
+                  "required": [
+                    "script"
+                  ]
+                },
+                {
+                  "required": [
+                    "interpreter"
+                  ]
+                }
+              ]
+            },
+            "required": [
+              "scope"
+            ]
+          },
+          "else": {
+            "oneOf": [
+              {
+                "required": [
+                  "run"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "script"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "interpreter"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "script",
+                  "interpreter"
+                ],
+                "not": {
+                  "required": [
+                    "run"
+                  ]
+                }
+              }
+            ],
+            "not": {
+              "required": [
+                "scope"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

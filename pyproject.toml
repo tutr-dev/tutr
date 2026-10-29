@@ -10,7 +10,12 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = []
+dependencies = [
+    "jsonschema==4.26.0",
+    "markdown-it-py==4.2.0",
+    "referencing==0.37.0",
+    "ruamel-yaml==0.19.1",
+]
 
 [project.scripts]
 tutr = "tutr.cli:main"
@@ -33,6 +38,8 @@ typeCheckingMode = "strict"
 [tool.ruff]
 required-version = "==0.15.13"
 target-version = "py312"
+# Authored programs are pinned contract data, never Tutr implementation.
+extend-exclude = ["tests/fixtures/contracts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

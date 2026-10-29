@@ -57,14 +57,19 @@ import json
 import sys
 import tutr
 import tutr.cli
+import tutr.course
 
 package = resources.files('tutr')
+contracts = package.joinpath('resources', 'contracts')
 print(json.dumps({
     'version': tutr.__version__,
     'metadata_version': metadata.version('tutr'),
     'python': list(sys.version_info[:3]),
     'file': tutr.__file__,
     'typed': package.joinpath('py.typed').is_file(),
+    'contract': json.loads(contracts.joinpath('schemas',
+                                              'course.schema.json').read_text())['$id'],
+    'provenance': contracts.joinpath('PROVENANCE.json').read_text(),
     'help': package.joinpath('resources', 'cli-help.txt').read_text(),
     'requires': metadata.requires('tutr') or [],
     'extras': metadata.metadata('tutr').get_all('Provides-Extra') or [],
@@ -113,7 +118,6 @@ def consumers(tmp_path_factory):
                     "install",
                     "--python",
                     consumer.python,
-                    "--no-deps",
                     artefacts[0],
                 ],
                 cwd=directory,
