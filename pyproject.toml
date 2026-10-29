@@ -11,6 +11,7 @@ requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
+    "filelock==3.20.0",
     "jsonschema==4.26.0",
     "markdown-it-py==4.2.0",
     "referencing==0.37.0",

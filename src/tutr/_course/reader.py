@@ -2,6 +2,7 @@
 
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
@@ -9,7 +10,7 @@ from typing import Any, Literal, cast
 
 from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStubs]
 
-from tutr._course.identity import identity, refuse, snapshot
+from tutr._course.identity import Entry, identity, refuse, snapshot
 from tutr._course.parse import (
     MARKDOWN,
     SCHEMAS,
@@ -306,6 +307,11 @@ def read_course(source: str | os.PathLike[str]) -> CourseDefinition:
             "A readable local course directory is required.",
         )
     captured = snapshot(root)
+    return read_entries(captured, root.name)
+
+
+def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
+    """Validate one captured byte view, retaining resource inode relationships."""
     pinned_identity = identity(captured)
     tree = Tree(captured)
     course = document(tree.text("COURSE.md"), "COURSE.md")
@@ -329,7 +335,7 @@ def read_course(source: str | os.PathLike[str]) -> CourseDefinition:
             "Declare checks in their owning lessons.",
         )
     validate(meta, "course", "COURSE.md")
-    if meta["name"] != root.name:
+    if meta["name"] != name:
         refuse(
             "req-course-name",
             "COURSE.md",
