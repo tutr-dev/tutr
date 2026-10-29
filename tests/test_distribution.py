@@ -1,5 +1,7 @@
-"""Wheel and source installs carry the complete dependency-free foundation."""
+"""Wheel and source installs provide the same usable, typed local course reader."""
 
+import json
+import shutil
 from pathlib import Path
 
 
@@ -13,11 +15,71 @@ def check_installed(consumer):
     help_result = consumer.run(consumer.console, "--help")
     assert help_result.returncode == 0
     assert installed["help"].strip() in help_result.stdout
-    assert installed["requires"] == []
+    declared = {
+        requirement.split("==")[0].lower().replace("_", "-").replace(".", "-")
+        for requirement in installed["requires"]
+    }
+    assert declared == {"ruamel-yaml", "markdown-it-py", "jsonschema", "referencing"}
     assert installed["extras"] == []
-    assert installed["distributions"] == ["tutr"]
-    assert installed["nonstdlib_imports"] == []
-    assert installed["public"] == ["cli"]
+    distributions = {
+        name.lower().replace("_", "-").replace(".", "-")
+        for name in installed["distributions"]
+    }
+    assert {
+        "tutr",
+        "ruamel-yaml",
+        "markdown-it-py",
+        "jsonschema",
+        "referencing",
+    } <= distributions
+    assert not distributions.intersection(
+        {"fastapi", "pydantic-ai", "openai", "anthropic", "typer", "filelock"}
+    )
+    assert not set(installed["nonstdlib_imports"]).intersection(
+        {"fastapi", "pydantic_ai", "openai", "anthropic"}
+    )
+    assert installed["public"] == ["cli", "course"]
+    assert (
+        installed["contract"]
+        == "https://agentcourses.io/schemas/1.0.0/course.schema.json"
+    )
+    assert (
+        json.loads(installed["provenance"])["commit"]
+        == "80231c65ca5486413907a8c80663acf93da821f2"
+    )
+    fixture = Path(__file__).parent / "fixtures/contracts/examples/minimal"
+    course = consumer.directory / "minimal"
+    if not course.exists():
+        shutil.copytree(fixture, course)
+    result = consumer.run(
+        consumer.python,
+        "-I",
+        "-c",
+        """
+from pathlib import Path
+import sys
+from tutr.course import CourseError, open_course
+course = open_course(Path('minimal'))
+assert dict(course.summary) == {
+    'name': 'minimal', 'description': 'Explain one everyday choice.',
+    'version': '1.0.0', 'license': 'Apache-2.0',
+}
+assert course.lessons[0].id == 'finish'
+assert course.lessons[0].rubric.threshold == 1
+assert course.identity == (
+    'sha256:11801ff6833577c3906701746065820f0f51064a49a5db949a5b9aef7cde420f'
+)
+try:
+    open_course('gh:example/remote')
+except CourseError as error:
+    assert error.code == 'unsupported_source'
+else:
+    raise AssertionError('remote fetch unexpectedly accepted')
+assert not Path('minimal/.agents').exists()
+assert not {'openai', 'anthropic', 'pydantic_ai', 'fastapi'} & sys.modules.keys()
+""",
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr)
 
 
 def test_wheel(consumers):

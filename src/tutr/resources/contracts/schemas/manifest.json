@@ -1,0 +1,64 @@
+{
+  "candidate": "1.0.0",
+  "dialect": "https://json-schema.org/draft/2020-12/schema",
+  "releases": [
+    {
+      "candidate": "1.0.0",
+      "schemas": [
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/course.schema.json",
+          "path": "schemas/course.schema.json",
+          "sha256": "11557bc2c2e0497acbe9e28afee9726294cf9967e054b31990d3cc9fdaa84c26"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/lesson.schema.json",
+          "path": "schemas/lesson.schema.json",
+          "sha256": "e070efbc28695126995e85e83128cf50aa755c6c8d53b7a8e6be3e390e0c10ca"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/checks.schema.json",
+          "path": "schemas/checks.schema.json",
+          "sha256": "59cf0980f634f99dfe6f82d5343ab7e47e21e1d0daacaec35e0c269986dc298d"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/feedback.schema.json",
+          "path": "schemas/feedback.schema.json",
+          "sha256": "8b8db819e106417927815246e1bdc59e3b7afcb73fc3f57a6612566bdff797b0"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/lock.schema.json",
+          "path": "schemas/lock.schema.json",
+          "sha256": "a6171c2a7b51da35bf41ab10050caef67726be9c58ac5e8e28fc64b2d2813574"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/record.schema.json",
+          "path": "schemas/record.schema.json",
+          "sha256": "a70fc451980df26845c15e57b5b4a6af545abf3d3fa1fb6174c68ffc94428492"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/event.schema.json",
+          "path": "schemas/event.schema.json",
+          "sha256": "c4d3f63e02bf2fc5cff088834953418a7a63c4b6fc1f7f1d118d93cc832244e9"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/rubric.schema.json",
+          "path": "schemas/rubric.schema.json",
+          "sha256": "f1675318019c51e8715e565d3a842b7321e2cd7819c48323cd8b85eda4980ce4"
+        },
+        {
+          "id": "https://agentcourses.io/schemas/1.0.0/phase.schema.json",
+          "path": "schemas/phase.schema.json",
+          "sha256": "45246d837a161a9f5d45596ecfa9381dd2bb7f76c35140264f4a6318664eec39"
+        }
+      ]
+    }
+  ],
+  "retained": [
+    {
+      "candidate": "1.0.0-rc.2",
+      "manifest_path": "schemas/manifest.json",
+      "source_commit": "891c133717e338607b4f0d528556728254a90fa6",
+      "status": "retained-unfrozen"
+    }
+  ]
+}

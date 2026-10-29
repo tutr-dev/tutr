@@ -1,0 +1,404 @@
+"""Delegate grammar parsing and JSON Schema validation to the approved libraries."""
+
+import json
+import posixpath
+from collections.abc import Mapping
+from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import PurePosixPath
+from types import MappingProxyType
+from typing import Any, Protocol, cast
+from urllib.parse import unquote, urlsplit
+
+from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStubs]
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
+from referencing import Registry, Resource
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
+
+from tutr._course.identity import Entry, excluded, refuse
+from tutr.course import CourseError, Finding
+
+MARKDOWN = MarkdownIt("commonmark")
+# Retain even unsafe targets so Tutr can refuse them instead of losing syntax.
+MARKDOWN.validateLink = lambda url: True
+DATA = files("tutr").joinpath("resources", "contracts", "schemas")
+SCHEMAS: dict[str, Any] = {
+    name: json.loads(DATA.joinpath(name + ".schema.json").read_text())
+    for name in ("course", "lesson", "phase", "checks", "rubric", "feedback")
+}
+REGISTRY: Registry[Any] = Registry[Any]().with_resources(
+    (schema["$id"], Resource.from_contents(schema)) for schema in SCHEMAS.values()
+)
+
+
+def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
+    authored_metadata = metadata.get("metadata")
+    if (
+        kind == "course"
+        and isinstance(authored_metadata, dict)
+        and any(
+            not isinstance(key, str) for key in cast(dict[Any, Any], authored_metadata)
+        )
+    ):
+        refuse("schema-course", path, "Metadata must map strings to strings.")
+    validator: Any = Draft202012Validator(SCHEMAS[kind], registry=REGISTRY)
+    if next(validator.iter_errors(metadata), None) is not None:
+        refuse(
+            "schema-" + kind, path, f"Known {kind} fields do not meet the 1.0.0 schema."
+        )
+
+
+def extensions(metadata: dict[str, Any], kind: str, path: str) -> list[Finding]:
+    known: set[str] = set(SCHEMAS[kind]["properties"])
+    return [
+        Finding("unknown-key", path, "An unknown optional field was ignored.")
+        for key in metadata
+        if key not in known
+    ]
+
+
+@dataclass(frozen=True)
+class Document:
+    metadata: dict[str, Any]
+    body: str
+    tokens: list[Token]
+    sections: Mapping[str, str]
+
+
+class _YamlLoader(Protocol):
+    def load(self, stream: str) -> Any: ...
+
+
+def yaml_value(text: str, path: str, code: str = "frontmatter") -> Any:
+    loader = YAML(typ="safe", pure=True)
+    loader.allow_duplicate_keys = False
+    loader.version = (1, 2)
+    try:
+        value: Any = cast(_YamlLoader, loader).load(text)
+    except (YAMLError, ValueError, RecursionError):
+        refuse(code, path, "YAML must be safe and have no duplicate keys.")
+        return None
+
+    return value
+
+
+def document(text: str, path: str) -> Document:
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].rstrip("\r\n") != "---":
+        refuse("frontmatter", path, "A YAML mapping between --- lines is required.")
+    end = next(
+        (i for i in range(1, len(lines)) if lines[i].rstrip("\r\n") == "---"), None
+    )
+    if end is None:
+        refuse("frontmatter", path, "The YAML frontmatter is not closed.")
+    metadata = yaml_value("".join(lines[1:end]), path)
+    if not isinstance(metadata, dict):
+        refuse("frontmatter", path, "Frontmatter must be a mapping.")
+    if any(not isinstance(key, str) for key in cast(dict[Any, Any], metadata)):
+        refuse("frontmatter", path, "Frontmatter keys must be strings.")
+    body = "".join(lines[end + 1 :])
+    tokens = MARKDOWN.parse(body)
+    body_lines = body.splitlines(keepends=True)
+    headings = [
+        (i, token, tokens[i + 1].content)
+        for i, token in enumerate(tokens)
+        if token.type == "heading_open" and token.tag == "h2"
+    ]
+    sections: dict[str, str] = {}
+    for index, (_, token, title) in enumerate(headings):
+        assert token.map is not None
+        last = headings[index + 1][1].map if index + 1 < len(headings) else None
+        content = "".join(
+            body_lines[token.map[1] : last[0] if last else len(body_lines)]
+        ).strip()
+        sections[title] = content
+    return Document(
+        cast(dict[str, Any], metadata), body, tokens, MappingProxyType(sections)
+    )
+
+
+def headings(
+    doc: Document, allowed: set[str], required: set[str], path: str, code: str
+) -> None:
+    found: list[str] = [
+        doc.tokens[i + 1].content
+        for i, token in enumerate(doc.tokens)
+        if token.type == "heading_open" and token.tag == "h2"
+    ]
+    if any(found.count(name) != 1 for name in required) or any(
+        found.count(name) > 1 for name in allowed
+    ):
+        refuse(code, path, "Recognised headings have missing or repeated occurrences.")
+
+
+def links(tokens: list[Token]) -> list[str]:
+    targets: list[str] = []
+    for token in tokens:
+        if token.type in {"link_open", "image"}:
+            target = token.attrGet("href" if token.type == "link_open" else "src")
+            if isinstance(target, str):
+                targets.append(target)
+        if token.children:
+            targets.extend(links(token.children))
+    return targets
+
+
+def list_items(tokens: list[Token], ordered: bool) -> list[list[Token]]:
+    """Return top-level list items, using parser nesting rather than text patterns."""
+    opener = "ordered_list_open" if ordered else "bullet_list_open"
+    if (
+        not tokens
+        or tokens[0].type != opener
+        or tokens[-1].type != opener.replace("open", "close")
+        or any(token.level == 0 for token in tokens[1:-1])
+    ):
+        return []
+    items: list[list[Token]] = []
+    for i, token in enumerate(tokens):
+        if token.type == "list_item_open" and token.level == 1:
+            end = next(
+                j
+                for j in range(i + 1, len(tokens))
+                if tokens[j].type == "list_item_close" and tokens[j].level == 1
+            )
+            items.append(tokens[i + 1 : end])
+    return items
+
+
+class Tree:
+    """Resolve authored links in the captured identity-included namespace only."""
+
+    def __init__(self, entries: Mapping[str, Entry]) -> None:
+        self.entries = entries
+        self.directories: set[str] = {""}
+        for path, entry in entries.items():
+            parts = path.split("/")
+            self.directories.update("/".join(parts[:i]) for i in range(1, len(parts)))
+            if entry.kind == "d":
+                self.directories.add(path)
+        self.protected_targets: set[str] = set()
+        self.protected_inodes: set[tuple[int, int]] = set()
+        paths = set(entries) | self.directories
+        pending = {path for path in paths if self.protected(path)}
+        while pending:
+            path = pending.pop()
+            try:
+                target = self.resolve(path, path, "req-resource-roles")
+            except CourseError:
+                # Unused literal links still have identity; using them refuses.
+                continue
+            if target in self.protected_targets:
+                continue
+            self.protected_targets.add(target)
+            if target in entries and entries[target].inode is not None:
+                self.protected_inodes.add(cast(tuple[int, int], entries[target].inode))
+            if target in self.directories:
+                # A private directory keeps that role through all descendant aliases.
+                prefix = target + "/" if target else ""
+                pending.update(child for child in paths if child.startswith(prefix))
+
+    def is_protected(self, path: str) -> bool:
+        entry = self.entries.get(path)
+        return (
+            self.protected(path)
+            or path in self.protected_targets
+            or any(path.startswith(target + "/") for target in self.protected_targets)
+            or (
+                entry is not None
+                and entry.inode is not None
+                and entry.inode in self.protected_inodes
+            )
+        )
+
+    def resolve(self, path: str, origin: str, code: str) -> str:
+        parts = path.split("/")
+        resolved: list[str] = []
+        active: set[str] = set()
+        continuations: list[tuple[str, list[str]]] = []
+        while parts or continuations:
+            if not parts:
+                completed, parts = continuations.pop()
+                active.remove(completed)
+                if parts and "/".join(resolved) not in self.directories:
+                    refuse(code, origin, "A target traverses a non-directory.")
+                continue
+            part = parts.pop(0)
+            if part in {"", "."}:
+                continue
+            if part == "..":
+                if not resolved:
+                    refuse(code, origin, "A target escapes the course.")
+                resolved.pop()
+                continue
+            if "\\" in part or any(ord(c) < 32 or ord(c) == 127 for c in part):
+                refuse(code, origin, "A target contains an unsafe path.")
+            candidate = "/".join([*resolved, part])
+            if excluded(candidate):
+                refuse(code, origin, "A target is outside identity-included content.")
+            entry = self.entries.get(candidate)
+            if entry is not None and entry.kind == "l":
+                if candidate in active:
+                    refuse(code, origin, "A target contains a link cycle.")
+                active.add(candidate)
+                target = entry.payload.decode("utf-8")
+                if target.startswith("/") or "\\" in target:
+                    refuse(code, origin, "A target escapes the course.")
+                # Finish this expansion before allowing the same link in a later tail.
+                continuations.append((candidate, parts))
+                parts = target.split("/")
+            else:
+                if candidate not in self.entries and candidate not in self.directories:
+                    refuse(code, origin, "A required local target is missing.")
+                if parts and candidate not in self.directories:
+                    refuse(code, origin, "A target traverses a non-directory.")
+                resolved.append(part)
+        return "/".join(resolved)
+
+    def text(
+        self, path: str, origin: str | None = None, code: str = "req-course-links"
+    ) -> str:
+        resolved = self.resolve(path, origin or path, code)
+        entry = self.entries.get(resolved)
+        if entry is None or entry.kind != "f":
+            refuse(code, origin or path, "A regular text file is required.")
+        try:
+            text = entry.payload.decode("utf-8")
+        except UnicodeError:
+            refuse(code, origin or path, "Authored Markdown and YAML must be UTF-8.")
+        if "\0" in text:
+            refuse(
+                code,
+                origin or path,
+                "Authored Markdown and YAML cannot contain zero bytes.",
+            )
+        return text.replace("\r\n", "\n")
+
+    @staticmethod
+    def protected(path: str) -> bool:
+        parts = path.split("/")
+        return "tutor" in parts or any(
+            parts[i : i + 2] == ["scripts", "fixtures"] for i in range(len(parts))
+        )
+
+    def resource(
+        self,
+        path: str,
+        origin: str,
+        code: str,
+        *,
+        copy_base: str | None = None,
+        active: frozenset[str] = frozenset(),
+        tutor_addressed: bool = False,
+    ) -> str:
+        resolved = self.resolve(path, origin, code)
+        if not tutor_addressed and (
+            self.is_protected(path) or self.is_protected(resolved)
+        ):
+            refuse(
+                code,
+                origin,
+                "Learner resources cannot expose tutor material or fixtures.",
+            )
+        if copy_base is not None and not (
+            resolved == copy_base or resolved.startswith(copy_base + "/")
+        ):
+            refuse(code, origin, "A project resource escapes its source subtree.")
+        if resolved in self.directories:
+            if resolved in active:
+                refuse(code, origin, "A resource contains a link cycle.")
+            prefix = resolved + "/" if resolved else ""
+            children = {
+                p[len(prefix) :].split("/")[0]
+                for p in self.entries
+                if p.startswith(prefix)
+            }
+            for child in children:
+                self.resource(
+                    prefix + child,
+                    origin,
+                    code,
+                    copy_base=copy_base,
+                    active=active | {resolved},
+                    tutor_addressed=tutor_addressed,
+                )
+        return resolved
+
+    def markdown_links(
+        self, tokens: list[Token], path: str, *, tutor_addressed: bool = False
+    ) -> None:
+        for target in links(tokens):
+            if target.startswith("project:"):
+                project_link(target[8:], path)
+                continue
+            if target.startswith("https:"):
+                parsed = urlsplit(target)
+                if (
+                    not parsed.netloc
+                    or parsed.username is not None
+                    or parsed.password is not None
+                ):
+                    refuse(
+                        "req-course-links",
+                        path,
+                        "An HTTPS resource needs a credential-free host.",
+                    )
+                continue
+            parsed = urlsplit(target)
+            if (
+                parsed.scheme
+                or parsed.netloc
+                or target.startswith("/")
+                or "\\" in target
+            ):
+                refuse(
+                    "req-course-links",
+                    path,
+                    "Only contained file, project and HTTPS links are supported.",
+                )
+            decoded = decode_path(parsed.path, path, "req-course-links")
+            if decoded.startswith("/") or "\\" in decoded or parsed.query:
+                refuse("req-course-links", path, "A file-relative link is unsafe.")
+            joined = str(PurePosixPath(path).parent / decoded) if decoded else path
+            self.resource(
+                joined, path, "req-course-links", tutor_addressed=tutor_addressed
+            )
+
+
+def project_link(target: str, path: str) -> None:
+    import re
+
+    parsed = urlsplit(target)
+    decoded = decode_path(parsed.path, path, "req-project-link")
+    parts = decoded.split("/")
+    if (
+        parsed.scheme
+        or parsed.netloc
+        or parsed.query
+        or "?" in target
+        or "\\" in decoded
+        or any(p in {"", ".", ".."} for p in parts)
+        or any(ord(c) < 32 or ord(c) == 127 for c in decoded)
+        or re.match(r"^[A-Za-z]:", decoded)
+    ):
+        refuse("req-project-link", path, "A project link needs a safe relative path.")
+    if "#" in target:
+        match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", parsed.fragment)
+        if not match or int(match[1]) > int(match[2] or match[1]):
+            refuse(
+                "req-project-link",
+                path,
+                "Project line ranges must be positive and ordered.",
+            )
+
+
+def relative(path: str, target: str) -> str:
+    return posixpath.join(posixpath.dirname(path), target)
+
+
+def decode_path(target: str, path: str, code: str) -> str:
+    try:
+        return unquote(target, errors="strict")
+    except UnicodeError:
+        refuse(code, path, "A link target must decode to valid UTF-8.")
