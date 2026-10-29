@@ -31,6 +31,21 @@ The checks must run the same way for every agent, in every worktree, inside a sa
 - **Tests:** Quick changes use existing checks. Standard changes prove changed behaviour. Deep behaviour changes start with tests that fail for a stated reason, then pass. Negative cases assert the exact findings required by the contract.
 - **No secrets:** keys and tokens live in environment variables, never in the code or the history.
 
+## Python maintainability
+
+Optimise for code that another contributor can understand and change safely. Follow [PEP 8's guidance on project consistency](https://peps.python.org/pep-0008/#a-foolish-consistency-is-the-hobgoblin-of-little-minds), using the repository's configured tools.
+
+- **Cohesion:** give modules a clear responsibility and functions one coherent operation. Extract helpers around meaningful concepts and explicit inputs, rather than arbitrary chunks of lines.
+- **Function size:** around 40 lines prompts a review of whether splitting improves clarity, as in [Google's function-length guidance](https://google.github.io/styleguide/pyguide.html#s3.18-function-length). This is not a hard cap. Explain retained long or complex code and its behavioural proof in the pull request.
+- **Module and change size:** use responsibility, coupling and reviewability to judge size. Do not impose universal module or pull-request line limits. Split unrelated work; keep a cohesive change understandable together.
+- **Count the right material:** distinguish handwritten implementation and tests from pinned vendor fixtures and generated data. Preserve fixture provenance and bytes; do not rewrite contract examples to meet code-size targets.
+- **DRY:** share domain rules and transformations that must stay consistent. Extract an abstraction when repeated knowledge and its contract are clear. Similar-looking code alone does not justify a generic framework.
+- **Independent proof:** tests assert public behaviour, including failure cases and stable findings. Keep expected results independent of production helpers, so the same mistake cannot produce both actual and expected values.
+- **Tooling:** [pyproject.toml](pyproject.toml) owns Ruff formatting, lint rules and strict Pyright settings. Run them through [the Makefile](Makefile). Avoid duplicate style settings or blanket suppressions; justify narrowly scoped exceptions.
+- **Boundaries and types:** validate external data at entry points, then pass typed domain values internally. Keep `Any` and casts close to validated library boundaries; annotations alone do not validate runtime input.
+- **Call clarity:** use keyword arguments for long constructors or calls where adjacent values are easy to confuse.
+- **Errors:** catch only expected exception types around the operation that can raise them. Preserve useful context when translating errors into the public contract.
+
 ## Review
 
 - **The author never approves its own work.** The reviewer must not be the agent or person that wrote the change, and starts from a fresh context. A second look by the author is not a review.
