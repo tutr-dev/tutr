@@ -1,4 +1,6 @@
-# The factory builds each delivery path in its own git worktree here.
+# Each delivery path uses an isolated worktree.
+.worktrees/
+# Existing local worktrees remain ignored.
 .claude/worktrees/
 
 # Local environment and editor files
