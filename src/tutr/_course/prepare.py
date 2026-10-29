@@ -15,7 +15,10 @@ def installed_tree(installed: InstalledCourse) -> tuple[InstalledCourse, Tree]:
     verified = open_installed(
         installed.course.summary["name"], workspace=installed.workspace
     )
-    if verified.course.identity != installed.course.identity:
+    if (
+        verified.course.identity != installed.course.identity
+        or verified.course.context != installed.course.context
+    ):
         error("pin_conflict", "req-course-pin", "The selected installation changed.")
     entries = snapshot(verified.snapshot)
     if identity(entries) != verified.course.identity:

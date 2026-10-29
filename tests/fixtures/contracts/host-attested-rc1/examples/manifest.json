@@ -1,0 +1,110 @@
+{
+  "courses": [
+    {
+      "name": "minimal",
+      "path": "examples/minimal",
+      "role": "author-minimal",
+      "candidate": "1.0.0-rc.1",
+      "identity": "sha256:decd146bc5fdf2e87704364bdb762b3bcf1c99261766168ccc49e87d9669aa13",
+      "source": {
+        "kind": "authored-current"
+      },
+      "contract_revision": "host-attested-rc1"
+    },
+    {
+      "name": "quickstart",
+      "path": "examples/quickstart",
+      "role": "author-quickstart",
+      "candidate": "1.0.0-rc.1",
+      "identity": "sha256:e7e60d4df2d3cb065305d2381080f19decd2005cd95f9de45e8225211f8955d2",
+      "source": {
+        "kind": "authored-current"
+      },
+      "contract_revision": "host-attested-rc1"
+    },
+    {
+      "name": "feedback-extension",
+      "path": "examples/feedback-extension",
+      "role": "author-feedback-extension",
+      "candidate": "1.0.0-rc.1",
+      "identity": "sha256:115a09ed37fa6d8d578acc70febd7f24adbbc5f97f357981b0bab21a7a13b86e",
+      "source": {
+        "kind": "authored-current"
+      },
+      "contract_revision": "host-attested-rc1"
+    },
+    {
+      "name": "starter-extension",
+      "path": "examples/starter-extension",
+      "role": "author-starter-extension",
+      "candidate": "1.0.0-rc.1",
+      "identity": "sha256:4c57c85b70f4760a14f56e94de62b530678e2bc7c84106fa6e34ed8f4a733394",
+      "source": {
+        "kind": "authored-current"
+      },
+      "contract_revision": "host-attested-rc1"
+    }
+  ],
+  "includes": [
+    {
+      "example": "feedback-extension",
+      "file": "COURSE.md"
+    },
+    {
+      "example": "minimal",
+      "file": "COURSE.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "COURSE.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/finish/LESSON.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/intro/LESSON.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/make/LESSON.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/finish/scripts/final_check.py"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/finish/scripts/fixtures/final-check/fail/agent.py"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/finish/scripts/fixtures/final-check/pass/agent.py"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/finish/tutor/finish.rubric.md"
+    },
+    {
+      "example": "starter-extension",
+      "file": "COURSE.md"
+    },
+    {
+      "example": "starter-extension",
+      "file": "make/LESSON.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/PHASE.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "assets/tool-notes.md"
+    },
+    {
+      "example": "quickstart",
+      "file": "learn/make/assets/plan.md"
+    }
+  ]
+}

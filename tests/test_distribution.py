@@ -54,6 +54,25 @@ def check_installed(consumer):
         json.loads(installed["provenance"])["commit"]
         == "80231c65ca5486413907a8c80663acf93da821f2"
     )
+    assert installed["rc1_contract"] == (
+        "https://agentcourses.io/schemas/host-attested/1.0.0-rc.1/course.schema.json"
+    )
+    rc1_provenance = json.loads(installed["rc1_provenance"])
+    assert rc1_provenance["contract_revision"] == "host-attested-rc1"
+    assert rc1_provenance["commit"] == "7ba8465397c16f8a87442326b9693442a6d77c3f"
+    assert rc1_provenance["source_tree_sha256"] == (
+        "f59d79fd95f6d30a6941c38f3c313f2adcb90d17f0be86d83369b0576eeff142"
+    )
+    assert rc1_provenance["schema_manifest_sha256"] == (
+        "97b29d497d3b95816b7145ca0e534c036264d8a572bddbdd886ef6ad3c3fca7a"
+    )
+    current = consumer.directory / "current" / "minimal"
+    if not current.exists():
+        shutil.copytree(
+            Path(__file__).parent
+            / "fixtures/contracts/host-attested-rc1/examples/minimal",
+            current,
+        )
     fixture = Path(__file__).parent / "fixtures/contracts/examples/minimal"
     course = consumer.directory / "minimal"
     if not course.exists():
@@ -65,7 +84,8 @@ def check_installed(consumer):
         """
 from pathlib import Path
 import sys
-from tutr.course import (CourseError, open_course, install_course,
+from tutr.course import (HOST_ATTESTED_RC1, ContractContext, CourseError,
+                         open_course, install_course,
                          open_installed_course, prepare_project, prepare_lesson)
 course = open_course(Path('minimal'))
 assert dict(course.summary) == {
@@ -93,6 +113,30 @@ project = prepare_project(installed)
 assert project.kind == 'own'
 assert prepare_lesson(installed, project, 'finish') == ()
 assert Path('minimal/COURSE.md').is_file()
+context = HOST_ATTESTED_RC1
+current = open_course(Path('current/minimal'), context=context)
+assert current.context.profile == 'host-attested'
+try:
+    open_course(Path('current/minimal'))
+except CourseError as error:
+    assert error.code == 'invalid_context'
+else:
+    raise AssertionError('ambiguous RC1 label accepted')
+current_workspace = Path('current-workspace')
+current_workspace.mkdir(exist_ok=True)
+retained = install_course(
+    Path('current/minimal'), workspace=current_workspace, context=context)
+assert open_installed_course('minimal', workspace=current_workspace) == retained
+assert retained.course.context == context
+assert prepare_project(retained).kind == 'own'
+try:
+    protected = ContractContext('1.0.0-rc.1', 'host-attested-rc1', 'protected')
+    install_course(Path('current/minimal'), workspace=current_workspace,
+                   context=protected)
+except CourseError as error:
+    assert error.code == 'pin_conflict'
+else:
+    raise AssertionError('profile changed for the same installation')
 assert not {'openai', 'anthropic', 'pydantic_ai', 'fastapi'} & sys.modules.keys()
 """,
     )

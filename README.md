@@ -1,6 +1,6 @@
 # Tutr
 
-Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses 1.0.0 folders through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. Sessions, teaching and host qualification remain future work; this foundation is not a stable Tutr release.
+Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders under an explicit contract context through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. Sessions, teaching and host qualification remain future work; this foundation is not a stable Tutr release.
 
 ## Install the foundation
 
@@ -31,10 +31,13 @@ Pass a directory containing `COURSE.md` to the SDK:
 
 ```python
 from pathlib import Path
-from tutr.course import CourseError, open_course
+from tutr.course import HOST_ATTESTED_RC1, CourseError, open_course
 
 try:
-    course = open_course(Path("./courses/quickstart"))
+    course = open_course(
+        Path("./courses/quickstart"),
+        context=HOST_ATTESTED_RC1,
+    )
 except CourseError as error:
     print(error.code)
     for finding in error.findings:
@@ -44,6 +47,16 @@ else:
     print(course.identity)
     print([lesson.id for lesson in course.lessons])
 ```
+
+The new RC1 label also existed historically, so the format string cannot select its interpretation.
+Pass `HOST_ATTESTED_RC1` explicitly for the current recommended contract.
+It equals `ContractContext("1.0.0-rc.1", "host-attested-rc1")`.
+Its default policy is `host-attested`; select `"protected"` as the third argument for that installation policy.
+The frozen `course.context` discloses the selected candidate, revision and profile.
+Profile selection records policy only; this foundation implements no evidence settlement or protected authority.
+Unknown or missing RC1 context raises `invalid_context` with `req-contract-context` before installation writes.
+Original stable `1.0.0` courses retain their original interpretation and may still omit context.
+Historical RC1 and RC2 interpretations are unsupported and refuse explicitly.
 
 `open_course` returns a frozen `CourseDefinition` with immutable mappings and ordered lesson tuples.
 It checks the pinned schemas, Markdown structure, curriculum order, identifiers, check ownership, objectives, assessments and contained resources.
@@ -59,13 +72,13 @@ Applications must enforce audience rules before presenting that material.
 The summary projection uses course metadata only; full course validation separately checks local tutor files.
 Definitions omit teaching content from their default representation.
 
-The identity follows the [pinned Agent Courses identity contract](https://github.com/agentcourses/agentcourses/blob/80231c65ca5486413907a8c80663acf93da821f2/spec/identity.md).
+The identity follows the [pinned Agent Courses identity contract](https://github.com/agentcourses/agentcourses/blob/7ba8465397c16f8a87442326b9693442a6d77c3f/spec/identity.md).
 It includes paths, normalised text line endings, literal link text and empty included directories.
 Parsing and hashing use one captured byte view; observed changes during capture refuse the read.
 Identity proves authored bytes, not publisher authenticity or course safety.
 The reader checks fixture structure and never runs authored checks to qualify their behaviour.
 
-`CourseError.code` is `invalid_course` for unreadable, unsafe or invalid content, or `unsupported_source` for a remote source.
+`CourseError.code` is `invalid_context` for unsupported interpretation, `invalid_course` for unreadable, unsafe or invalid content, or `unsupported_source` for a remote source.
 Each finding has a stable code, a relative source location and a short diagnostic.
 No authored commands, network requests, model calls, project writes or feedback collection occur.
 This reader remains local and read-only. Use the separate installation operations below for Git sources and project preparation.
@@ -80,18 +93,23 @@ From this checkout, use the [small example course](examples/minimal/COURSE.md):
 
 ```python
 from pathlib import Path
-from tutr.course import install_course, prepare_project, prepare_lesson
+from tutr.course import (
+    HOST_ATTESTED_RC1, install_course, prepare_project, prepare_lesson,
+)
 
 workspace = Path("./learning")
 workspace.mkdir(exist_ok=True)
-installed = install_course(Path("examples/minimal"), workspace=workspace)
+installed = install_course(
+    Path("examples/minimal"), workspace=workspace,
+    context=HOST_ATTESTED_RC1,
+)
 project = prepare_project(installed, choice="starter", destination="my-project")
 copied = prepare_lesson(installed, project, "write-plan")
 print(project.root, copied)
 ```
 
 The installed course is retained under `.agents/course-snapshots/<digest>/<course>/`.
-The shareable `.agents/courses.lock` records its identity, version and source.
+The shareable `.agents/courses.lock` records its identity, version, source and selected RC1 context.
 Local paths never enter that lock.
 Git sources use `gh:owner/repo@tag#course` or `git+https://host/repo@tag#course`.
 Omit the revision to resolve the default branch once, or use a full commit.
@@ -117,6 +135,10 @@ Omitted additions return an empty tuple.
 
 For later inspection, call `open_installed_course("minimal", workspace=workspace)`.
 It verifies retained bytes and original installation context without fetching a newer source.
+The selected profile cannot change on an individual preparation or repeated installation.
+The lock and retained installation context must agree before interpreting the snapshot.
+Missing or unsupported retained context refuses with recovery advice.
+Stable installations retain their original lock and context bytes without relabelling.
 An identical install reuses the pin; changed content requires an explicit upgrade, which is not implemented yet.
 Keep the existing editable project when resuming; preparation is a first-start operation and does not resume a session.
 Repeated starter or lesson preparation refuses existing files.

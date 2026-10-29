@@ -11,18 +11,20 @@ from typing import Any, cast
 from filelock import Timeout, UnixFileLock
 from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStubs]
 
+from tutr._course.context import (
+    STABLE,
+    installation_context,
+    retained_interpretation,
+    supported,
+)
 from tutr._course.identity import Entry, identity, snapshot
-from tutr._course.parse import DATA, REGISTRY
+from tutr._course.parse import REGISTRY, SCHEMA_SETS
 from tutr._course.reader import read_entries
 from tutr._course.sources import ResolvedSource, error, resolve
-from tutr.course import CourseDefinition, CourseError, InstalledCourse
+from tutr.course import ContractContext, CourseDefinition, CourseError, InstalledCourse
 
 # Installation facts are separate from authored bytes and published records.
 # Same-user files are not a protected authority for qualified replay.
-CONTEXT = {
-    "contract": "agentcourses",
-    "commit": "80231c65ca5486413907a8c80663acf93da821f2",
-}
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -107,10 +109,19 @@ def read_lock(root: Path) -> dict[str, Any]:
     if not path.exists():
         return {"spec": "1.0", "courses": []}
     lock = json_object(path)
-    schema = json.loads(DATA.joinpath("lock.schema.json").read_text())
+    schema = SCHEMA_SETS["1.0.0"]["lock"]
     validator: Any = Draft202012Validator(schema, registry=REGISTRY)
     if next(validator.iter_errors(lock), None) is not None:
         error("recovery_required", "req-course-lock", "The course lock is malformed.")
+    for entry in lock["courses"]:
+        if any(key in entry for key in ("candidate", "profile", "contract_revision")):
+            validator = Draft202012Validator(
+                SCHEMA_SETS["1.0.0-rc.1"]["lock"], registry=REGISTRY
+            )
+            if next(validator.iter_errors({"spec": "1.0", "courses": [entry]}), None):
+                error(
+                    "recovery_required", "req-course-lock", "Unsupported lock context."
+                )
     names = [entry["name"] for entry in lock["courses"]]
     if names != sorted(set(names)):
         error(
@@ -186,7 +197,23 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
         context = json_object(provenance)
     except CourseError:
         context = {}
-    if context != CONTEXT:
+    selected = retained_interpretation(context)
+    if (
+        selected is None
+        or (
+            selected != STABLE
+            and any(
+                entry.get(key) != context.get(key)
+                for key in ("candidate", "profile", "contract_revision")
+            )
+        )
+        or (
+            selected == STABLE
+            and any(
+                key in entry for key in ("candidate", "profile", "contract_revision")
+            )
+        )
+    ):
         error(
             "recovery_required",
             "req-record-replay-data",
@@ -200,7 +227,7 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
             "req-course-pin",
             "Retained course bytes differ from the installed pin.",
         )
-    course = read_entries(captured, entry["name"])
+    course = read_entries(captured, entry["name"], context=selected)
     if course.summary["version"] != entry["version"]:
         error(
             "pin_conflict",
@@ -261,12 +288,18 @@ def publish(
     root: Path, source: ResolvedSource, course: CourseDefinition
 ) -> InstalledCourse:
     name = course.summary["name"]
-    entry = dict(
+    entry: dict[str, Any] = dict(
         name=name,
         version=course.summary["version"],
         source=source.source,
         identity=course.identity,
     )
+    if course.context != STABLE:
+        entry.update(
+            candidate=course.context.candidate,
+            profile=course.context.profile,
+            contract_revision=course.context.contract_revision,
+        )
     if source.commit is not None:
         entry["commit"] = source.commit
     # Check known conflicts before creating state or a lock file.
@@ -294,7 +327,14 @@ def publish(
                     "req-course-pin",
                     "Existing pin requires an explicit upgrade.",
                 )
-            return verify(root, previous)
+            installed = verify(root, previous)
+            if installed.course.context != course.context:
+                error(
+                    "pin_conflict",
+                    "req-course-pin",
+                    "A selected profile cannot change without an explicit upgrade.",
+                )
+            return installed
         retained, provenance = paths(root, name, course.identity)
         if retained.exists() or provenance.exists():
             error(
@@ -311,7 +351,7 @@ def publish(
             sync_tree(staged)
             os.rename(staged, retained)
             sync_parents(retained, root)
-        atomic_json(provenance, CONTEXT, root=root)
+        atomic_json(provenance, installation_context(course.context), root=root)
         lock["courses"] = sorted(
             [*lock["courses"], entry], key=lambda item: item["name"]
         )
@@ -320,8 +360,13 @@ def publish(
 
 
 def install(
-    source: str | os.PathLike[str], *, workspace: str | os.PathLike[str]
+    source: str | os.PathLike[str],
+    *,
+    workspace: str | os.PathLike[str],
+    context: ContractContext | None = None,
 ) -> InstalledCourse:
+    if context is not None:
+        supported(context)
     root = workspace_root(workspace)
     raw = os.fspath(source)
     if raw.startswith(("gh:", "git+")):
@@ -333,9 +378,16 @@ def install(
             None,
         )
         if existing is not None:
-            return verify(root, existing)
+            installed = verify(root, existing)
+            if context is not None and installed.course.context != context:
+                error(
+                    "pin_conflict",
+                    "req-course-pin",
+                    "The installed context differs from the requested context.",
+                )
+            return installed
     resolved = resolve(source)
-    course = read_entries(resolved.entries, resolved.name)
+    course = read_entries(resolved.entries, resolved.name, context=context)
     try:
         return publish(root, resolved, course)
     except Timeout:

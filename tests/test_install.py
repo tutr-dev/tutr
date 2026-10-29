@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tutr.course import (
+    ContractContext,
     CourseError,
     install_course,
     open_course,
@@ -391,7 +392,11 @@ def test_collision_through_internal_destination_alias_is_preflighted(source, wor
 
 def test_shipped_minimal_example_prepares_without_collisions(workspace):
     example = Path(__file__).parents[1] / "examples/minimal"
-    installed = install_course(example, workspace=workspace)
+    installed = install_course(
+        example,
+        workspace=workspace,
+        context=ContractContext("1.0.0-rc.1", "host-attested-rc1"),
+    )
     assert [item.id for item in installed.course.lessons] == [
         "choose-goal",
         "write-plan",
