@@ -179,3 +179,65 @@ def test_sdist(consumers):
 def test_dependency_boundary(consumers):
     for kind in ("wheel", "sdist"):
         check_installed(consumers(kind, "dependency boundary mismatch"))
+
+
+def test_installed_command_dispatch(consumers):
+    for kind in ("wheel", "sdist"):
+        consumer = consumers(kind, "installed command mismatch")
+        course = consumer.directory / "commands/quickstart"
+        shutil.copytree(
+            Path(__file__).parent
+            / "fixtures/contracts/host-attested-rc1/examples/quickstart",
+            course,
+        )
+        result = consumer.run(
+            consumer.python,
+            "-I",
+            "-c",
+            """
+from pathlib import Path
+from tutr.course import HOST_ATTESTED_RC1, install_course
+from tutr.host import (HostServices, CommandCapabilities, CommandGrant,
+                       CommandResult, GateReport)
+from tutr.session import Session, RunCheck
+from tutr._storage import CourseStore
+workspace = Path('command-workspace')
+workspace.mkdir()
+installed = install_course(Path('commands/quickstart'), workspace=workspace,
+                           context=HOST_ATTESTED_RC1)
+store = CourseStore.open(workspace, 'quickstart')
+store.start(expected_revision=0, request_key='start')
+for revision, event in enumerate([
+    {'kind': 'project-chosen', 'project': {'kind': 'own', 'path': '.'}},
+    {'kind': 'lesson-started', 'lesson': 'finish'},
+    {'kind': 'step-entered', 'lesson': 'finish', 'step': 'check'},
+], start=1):
+    store.append(event, expected_revision=revision, request_key=f'prep-{revision}')
+class Host:
+    capabilities = CommandCapabilities(timeout=True, network=True)
+    calls = 0
+    def confirm_gate(self, request):
+        return GateReport(request.binding, 'learner')
+    def authorize_command(self, request):
+        assert request.argv == ('python', str(installed.snapshot /
+            'learn/finish/scripts/final_check.py'))
+        assert request.cwd == str(workspace.resolve())
+        assert request.timeout == 30 and request.network is False
+        return CommandGrant(request, True)
+    def execute_command(self, request, grant):
+        assert grant.request == request and grant.granted
+        self.calls += 1
+        return CommandResult(request, 1, stderr='private diagnostic')
+host = Host()
+session = Session.open(workspace, 'quickstart',
+    HostServices(learner_input=host, commands=host, command_permissions=host))
+view = session.apply(RunCheck('final-check'), expected_revision=4, request_key='check')
+assert view.checks[0].result == 'fail'
+assert view.checks[0].evidence == 'checked'
+assert session.apply(RunCheck('final-check'), expected_revision=4,
+                     request_key='check') == view
+assert host.calls == 1
+assert 'private diagnostic' not in repr(view)
+""",
+        )
+        assert result.returncode == 0, (result.stdout, result.stderr)

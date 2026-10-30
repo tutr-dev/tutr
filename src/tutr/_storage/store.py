@@ -774,6 +774,40 @@ class CourseStore:
             self._save_admissions(admissions)
             return Admission(occurrence)
 
+    def validate_admission(self, admission: Admission) -> None:
+        """Refuse cancelled or changed work immediately before external dispatch.
+
+        The lock is released before host execution. Submit validates again so a
+        cancellation or upgrade during execution cannot commit a late result.
+        """
+        with self._locked():
+            replay, journal, admissions = self._load()
+            if type(admission) is not Admission:
+                refuse("invalid_admission", "Use a runner-issued admission.")
+            binding = admissions.get(admission.occurrence)
+            if not isinstance(binding, dict):
+                refuse("invalid_admission", "The admission is unknown.")
+            self._validate_pending(
+                cast(dict[str, Any], binding), replay, journal.revision
+            )
+
+    @staticmethod
+    def _validate_pending(
+        binding: Mapping[str, Any], replay: Replay, revision: int
+    ) -> None:
+        if (
+            binding["state"] != "pending"
+            or binding["revision"] != revision
+            or binding["snapshot"] != replay.record["snapshot"]
+            or binding["generation"] != replay.record["generation"]
+            or binding["profile"] != replay.record["profile"]
+            or binding["contract_revision"] != replay.record["contract_revision"]
+        ):
+            refuse(
+                "invalid_admission",
+                "The admission is stale, consumed or cancelled.",
+            )
+
     def submit(
         self, admission: Admission, outcome: Mapping[str, Any], *, request_key: str
     ) -> StoredView:
@@ -810,18 +844,7 @@ class CourseStore:
                     else "request_conflict",
                     "The admission already names a different bounded outcome.",
                 )
-            if (
-                binding["state"] != "pending"
-                or binding["revision"] != journal.revision
-                or binding["snapshot"] != replay.record["snapshot"]
-                or binding["generation"] != replay.record["generation"]
-                or binding["profile"] != replay.record["profile"]
-                or binding["contract_revision"] != replay.record["contract_revision"]
-            ):
-                refuse(
-                    "invalid_admission",
-                    "The admission is stale, consumed or cancelled.",
-                )
+            self._validate_pending(binding, replay, journal.revision)
             proposed = {**data, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
             if not valid(proposed, current=True):
                 refuse("invalid_action", "The reported outcome violates the contract.")

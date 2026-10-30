@@ -55,8 +55,8 @@ The optional protected profile requires stronger authority that this implementat
 Stable courses retain their original interpretation through the reader and installation APIs.
 They are not silently relabelled as host-attested RC1 sessions.
 
-These interfaces do not implement command execution, bounded project observation or a model judge.
-Those adapters follow separately.
+The [command adapter](commands.md) invokes supplied native permission and execution services.
+Bounded project observation and model-judge adapters follow separately.
 The session engine never runs a substitute command when a host service is absent or refuses.
 
 ## Apply legal actions
