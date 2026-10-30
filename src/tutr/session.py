@@ -46,11 +46,14 @@ from tutr._engine.models import (
     Skip,
     Start,
 )
+from tutr._engine.upgrades import PreparedUpgrade, prepare_upgrade
 from tutr._engine.views import current_lesson, legal, render, steps, terminal
 from tutr._storage import CourseStore
 from tutr._storage.models import Admission, StoredView, refuse
+from tutr._storage.upgrade_inputs import record_base
 from tutr.course import (
     CheckDefinition,
+    ContractContext,
     CourseError,
     Finding,
     InstalledCourse,
@@ -70,9 +73,11 @@ from tutr.host import (
     JudgementReport,
     JudgementRequest,
 )
+from tutr.upgrade import AcceptUpgrade, UpgradeBase, UpgradePreview, UpgradeTarget
 
 __all__ = [
     "Session",
+    "AcceptUpgrade",
     "Action",
     "Advance",
     "AnswerCall",
@@ -113,6 +118,7 @@ class Session:
         self._quiz_feedback: QuizFeedback | None = None
         self._quiz_context: tuple[str, int, str] | None = None
         self._quiz_cursors: dict[tuple[str, int, str], int] = {}
+        self._upgrades: dict[tuple[UpgradeBase, UpgradeTarget], PreparedUpgrade] = {}
 
     @classmethod
     def open(
@@ -131,6 +137,8 @@ class Session:
         installed = open_installed_course(course, workspace=workspace)
         store = CourseStore.open(workspace, course)
         store.resume()
+        # Journal recovery may have repaired an interrupted upgrade pin.
+        installed = open_installed_course(course, workspace=workspace)
         session = cls(installed, store, host or HostServices())
         # A fresh occurrence cannot establish continuity after a restart.
         session._assessment_ready(store.read())
@@ -181,6 +189,7 @@ class Session:
             refuse("invalid_action", "Use an opaque bounded request key.")
         if type(action) not in {
             Start,
+            AcceptUpgrade,
             ChooseProject,
             Advance,
             Skip,
@@ -194,6 +203,8 @@ class Session:
         }:
             refuse("invalid_action", "Use a typed teaching action.")
         self._validate_action(action)
+        if isinstance(action, AcceptUpgrade):
+            return self._accept_upgrade(action, expected_revision, request_key)
         stored = self._read()
         retried = self._retry(action, expected_revision, request_key, stored.revision)
         if retried is not None:
@@ -215,8 +226,109 @@ class Session:
         result = self._apply(action, stored, request_key)
         return self._render(result, "learner")
 
+    def preview_upgrade(
+        self,
+        source: str | PathLike[str],
+        *,
+        expected_revision: int,
+        context: ContractContext | None = None,
+    ) -> UpgradePreview:
+        """Capture a target and its consequences without changing learner state."""
+        prepared = prepare_upgrade(
+            source,
+            current=self._read(),
+            expected_revision=expected_revision,
+            revalidate=self._store.read,
+            context=context,
+        )
+        preview = prepared.preview
+        self._upgrades[(preview.base, preview.target)] = prepared
+        return preview
+
+    def _accept_upgrade(
+        self, action: AcceptUpgrade, revision: int, key: str
+    ) -> SessionView:
+        if type(revision) is not int:
+            refuse("stale_revision", "Use the exact preview revision for acceptance.")
+        stored = self._store.read()
+        result = self._retry_upgrade(action, revision, key, stored)
+        if result is not None:
+            self._refresh_upgrade_course()
+            # Historical upgrade outcomes have no active assessment. Render them
+            # without asserting or releasing controls for later current work.
+            return render(result.course or self._installed.course, result, "learner")
+        if key in self._ephemeral_keys:
+            refuse("invalid_admission", "Private replies are single use.")
+        if revision != stored.revision or revision != action.base.revision:
+            refuse("stale_revision", "Read and preview the current upgrade base.")
+        prepared = next(
+            (
+                value
+                for binding, value in self._upgrades.items()
+                if same_request(binding, (action.base, action.target))
+            ),
+            None,
+        )
+        if prepared is None:
+            refuse("invalid_admission", "Prepare this exact upgrade in this session.")
+        self._validate_upgrade_base(stored, prepared.preview.base)
+        if not prepared.preview.can_accept:
+            refuse("invalid_action", "This preview cannot be accepted.")
+        if self._assessment_active(stored):
+            refuse(
+                "invalid_action",
+                "Explicitly leave explain-back before accepting an upgrade.",
+            )
+        self._store.check_request(key, expected_revision=stored.revision)
+        self._gate(stored, "upgrade", upgrade=prepared.preview)
+        self._validate_upgrade_base(self._store.read(), prepared.preview.base)
+        result = self._store.upgrade_prepared(
+            action.base,
+            action.target,
+            prepared=prepared,
+            expected_revision=revision,
+            request_key=key,
+        )
+        self._refresh_upgrade_course()
+        return self._render(result, "learner")
+
+    def _retry_upgrade(
+        self, action: AcceptUpgrade, revision: int, key: str, stored: StoredView
+    ) -> StoredView | None:
+        events = self._store.history(expected_revision=stored.revision)
+        if not any(item.get("_tutr", {}).get("request_key") == key for item in events):
+            return None
+        return self._store.upgrade_prepared(
+            action.base, action.target, expected_revision=revision, request_key=key
+        )
+
+    @staticmethod
+    def _validate_upgrade_base(stored: StoredView, base: UpgradeBase) -> None:
+        if not same_request(record_base(stored.record, stored.revision), base):
+            refuse("stale_revision", "The complete preview base is no longer current.")
+
+    def _refresh_upgrade_course(self) -> None:
+        installed = open_installed_course(
+            self._store.name, workspace=self._installed.workspace
+        )
+        if (
+            installed.course.identity != self._installed.course.identity
+            or installed.course.context != self._installed.course.context
+        ):
+            self._help = None
+            self._quiz_feedback = None
+            self._quiz_context = None
+            self._quiz_cursors.clear()
+            self._upgrades.clear()
+        self._installed = installed
+
     @staticmethod
     def _validate_action(action: Action) -> None:
+        if isinstance(action, AcceptUpgrade) and (
+            type(action.base) is not UpgradeBase
+            or type(action.target) is not UpgradeTarget
+        ):
+            refuse("invalid_action", "Use complete typed upgrade identities.")
         if isinstance(action, RequestHint) and (
             type(action.level) is not int or action.level < 1
         ):
@@ -474,17 +586,22 @@ class Session:
                 ),
             ) from None
 
-    def _gate(self, stored: StoredView, gate: str) -> None:
+    def _gate(
+        self, stored: StoredView, gate: str, *, upgrade: UpgradePreview | None = None
+    ) -> None:
         self._require_profile()
         service = self._host.learner_input
         if service is None:
             refuse("unsupported_capability", "Learner-input reporting is unavailable.")
         binding = self._binding(stored, "gate", gate, secrets.token_urlsafe(24))
-        report = self._invoke(lambda: service.confirm_gate(GateRequest(binding, gate)))
+        report = self._invoke(
+            lambda: service.confirm_gate(GateRequest(binding, gate, upgrade))
+        )
         if (
             type(report) is not GateReport
             or type(report.binding) is not Binding
             or not same_request(report.binding, binding)
+            or type(report.by) is not str
             or report.by != "learner"
         ):
             refuse(

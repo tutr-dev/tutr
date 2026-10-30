@@ -49,7 +49,7 @@ def check_package(consumer):
     assert not set(installed["nonstdlib_imports"]).intersection(
         {"fastapi", "pydantic_ai", "openai", "anthropic"}
     )
-    assert installed["public"] == ["cli", "course", "host", "session"]
+    assert installed["public"] == ["cli", "course", "host", "session", "upgrade"]
     assert (
         installed["contract"]
         == "https://agentcourses.io/schemas/0.1/course.schema.json"

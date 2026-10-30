@@ -84,6 +84,9 @@ The action classes are exported from `tutr.session`.
 | `PutCall`, `AnswerCall` | Pose an authored call and report its learner attribution. |
 | `RequestHint`, `AnswerQuiz` | Reveal ordered help or receive quiz feedback without objective credit. |
 | `RunCheck`, `ExplainBack` | Request a bound evidence or assessment report from a supplied service. |
+| `AcceptUpgrade` | Confirm a prepared course upgrade through the learner-input service. |
+
+Use [upgrade previews and acceptance](upgrades.md) to change an installed course without replacing learner files.
 
 Lesson order, learner gates, required evidence and assessment entry are checked by the SDK.
 A failed required check or judgement cannot produce a passing lesson.
