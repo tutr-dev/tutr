@@ -232,7 +232,7 @@ def test_project_changed_during_permission_is_rejected_before_execution(
 
     def change_project(request):
         assert request.cwd == str(project)
-        project.rmdir()
+        shutil.rmtree(project)
         if change != "vanished":
             project.symlink_to(alternate, target_is_directory=True)
         return CommandGrant(request, True)
@@ -241,9 +241,13 @@ def test_project_changed_during_permission_is_rejected_before_execution(
     with pytest.raises(CourseError) as error:
         session.apply(RunCheck("final-check"), expected_revision=4, request_key="check")
     assert error.value.code == (
-        "invalid_destination" if change == "outside-symlink" else "invalid_action"
+        "invalid_action" if change == "vanished" else "recovery_required"
     )
     assert host.executions == []
+    # Unsafe mirror paths refuse replay before any derived or journal writes.
+    if project.is_symlink():
+        project.unlink()
+    project.mkdir()
     assert session.view() == before
 
 

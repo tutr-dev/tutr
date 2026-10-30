@@ -58,14 +58,12 @@ class CourseError(ValueError):
 
 @dataclass(frozen=True)
 class ContractContext:
-    """An explicit interpretation and installation policy, without authority proof."""
+    """A Tutr assurance policy, without authority proof."""
 
-    candidate: str
-    contract_revision: str | None
     profile: Literal["host-attested", "protected"] = "host-attested"
 
 
-HOST_ATTESTED_01 = ContractContext("0.1", "0.1", "host-attested")
+HOST_ATTESTED_01 = ContractContext()
 
 
 @dataclass(frozen=True)

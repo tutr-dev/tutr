@@ -34,7 +34,7 @@ def test_folder_identity_optional_stage_verify_and_starter_inventory(tmp_path):
     (starter / "src" / "main.py").write_text('print("hello")\n')
     course = open_course(root)
     assert course.summary["spec"] == "0.1"
-    assert course.context.candidate == "0.1"
+    assert course.context.profile == "host-attested"
     lesson = course.lessons[0]
     assert (lesson.id, lesson.stage, lesson.checks[0].verify) == ("start", None, None)
     assert lesson.starter == ("src/main.py",)

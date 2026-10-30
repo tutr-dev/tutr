@@ -476,9 +476,6 @@
               "host-attested",
               "protected"
             ]
-          },
-          "contract_revision": {
-            "const": "0.1"
           }
         },
         "required": [
@@ -486,8 +483,7 @@
           "version",
           "course",
           "snapshot",
-          "profile",
-          "contract_revision"
+          "profile"
         ],
         "allOf": [
           {
@@ -579,9 +575,6 @@
               "host-attested",
               "protected"
             ]
-          },
-          "contract_revision": {
-            "const": "0.1"
           }
         },
         "required": [
@@ -589,8 +582,7 @@
           "version",
           "from",
           "to",
-          "profile",
-          "contract_revision"
+          "profile"
         ],
         "allOf": [
           {

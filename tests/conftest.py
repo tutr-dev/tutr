@@ -69,13 +69,15 @@ print(json.dumps({
     'python': list(sys.version_info[:3]),
     'file': tutr.__file__,
     'typed': package.joinpath('py.typed').is_file(),
-    'contract': json.loads(contracts.joinpath('schemas',
+    'contract': json.loads(contracts.joinpath('0.1', 'schemas',
                                               'course.schema.json').read_text())['$id'],
-    'provenance': contracts.joinpath('PROVENANCE.json').read_text(),
-    'rc1_contract': json.loads(contracts.joinpath('host-attested-rc1', 'schemas',
-                                                 'course.schema.json').read_text())['$id'],
-    'rc1_provenance': contracts.joinpath('host-attested-rc1',
-                                        'PROVENANCE.json').read_text(),
+    'provenance': contracts.joinpath('0.1', 'PROVENANCE.json').read_text(),
+    'contract_resources': sorted(item.name for item in contracts.iterdir()),
+    'contract_schemas': sorted(item.name for item in
+                               contracts.joinpath('0.1', 'schemas').iterdir()),
+    'storage_schemas': {name: json.loads(package.joinpath(
+        'resources', 'tutr', 'schemas', name + '.schema.json').read_text())
+        for name in ('common', 'event', 'record', 'lock')},
     'help': package.joinpath('resources', 'cli-help.txt').read_text(),
     'requires': metadata.requires('tutr') or [],
     'extras': metadata.metadata('tutr').get_all('Provides-Extra') or [],

@@ -226,7 +226,7 @@ def lesson_definition(
         checks=tuple(checks),
         starter=starter_inventory(tree, path),
         minutes=meta.get("minutes"),
-        rubric=rubric_for(doc, path, tree, candidate="0.1"),
+        rubric=rubric_for(doc, path, tree),
         quiz=quiz_for(doc, path, tree),
     )
 
@@ -239,7 +239,7 @@ def read_entries(
     tree = Tree(captured)
     course = document(tree.text("COURSE.md"), "COURSE.md")
     meta = course.metadata
-    selected = interpretation(meta.get("spec"), context)
+    selected = interpretation(context)
     if meta.get("spec") != "0.1":
         refuse(
             "unsupported-spec", "COURSE.md", 'The exact string spec: "0.1" is required.'

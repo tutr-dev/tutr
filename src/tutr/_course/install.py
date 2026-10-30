@@ -3,10 +3,13 @@
 import json
 import os
 import re
-from collections.abc import Mapping
+import stat
+from collections.abc import Callable, Generator, Mapping
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 from filelock import Timeout, UnixFileLock
 from jsonschema import ValidationError  # type: ignore[reportMissingTypeStubs]
@@ -106,7 +109,7 @@ def json_object(path: Path) -> dict[str, Any]:
 def read_lock(root: Path) -> dict[str, Any]:
     path = safe_path(root, ".agents/courses.lock")
     if not path.exists():
-        return {"spec": "1.0", "courses": []}
+        return {"format": 1, "courses": []}
     lock = json_object(path)
     try:
         validate_lock(lock)
@@ -180,23 +183,20 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
         error(
             "recovery_required",
             "req-record-replay-data",
-            f"missing retained candidate provenance for {digest}; "
-            "supply the original installation candidate",
+            f"missing retained Tutr context for {digest}; "
+            "supply the original installation context",
         )
     try:
         context = json_object(provenance)
     except CourseError:
         context = {}
     selected = retained_interpretation(context)
-    if selected is None or any(
-        entry.get(key) != context.get(key)
-        for key in ("candidate", "profile", "contract_revision")
-    ):
+    if selected is None or entry.get("profile") != selected.profile:
         error(
             "recovery_required",
             "req-record-replay-data",
-            f"unsupported retained candidate provenance for {digest}; "
-            "supply the original installation candidate",
+            f"unsupported retained Tutr context for {digest}; "
+            "supply the original installation context",
         )
     captured = snapshot(retained)
     if identity(captured) != entry["identity"]:
@@ -215,51 +215,230 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
     return InstalledCourse(root, retained, course, entry["source"], entry.get("commit"))
 
 
-def add_exclusions(root: Path) -> None:
-    """Keep personal snapshots out of Git without changing shared ignore rules."""
+# Each edge retains the parent and the exact no-follow entry opened beneath it.
+_HeldEntry = tuple[int, str, int]
+
+
+def _exclusion_refusal() -> NoReturn:
+    error(
+        "recovery_required",
+        "req-install-store",
+        "Git exclusion metadata is unsafe or changed; preserve it for inspection.",
+    )
+
+
+def _hold_entry(
+    parent: int,
+    name: str,
+    stack: ExitStack,
+    edges: list[_HeldEntry],
+    *,
+    flags: int,
+) -> int:
+    descriptor = os.open(name, flags | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+    stack.callback(os.close, descriptor)
+    edges.append((parent, name, descriptor))
+    return descriptor
+
+
+def _hold_directory(path: Path, stack: ExitStack, edges: list[_HeldEntry]) -> int:
+    # abspath removes lexical dot components without resolving symlink ancestors.
+    absolute = Path(os.path.abspath(path))
+    descriptor = os.open(absolute.anchor, os.O_RDONLY | os.O_DIRECTORY)
+    stack.callback(os.close, descriptor)
+    for part in absolute.parts[1:]:
+        descriptor = _hold_entry(
+            descriptor,
+            part,
+            stack,
+            edges,
+            flags=os.O_RDONLY | os.O_DIRECTORY,
+        )
+    return descriptor
+
+
+def _verify_exclusion_entries(edges: list[_HeldEntry]) -> None:
+    for parent, name, descriptor in edges:
+        current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        opened = os.fstat(descriptor)
+        if (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
+            _exclusion_refusal()
+
+
+def _exclusion_destination(
+    root: Path, stack: ExitStack, edges: list[_HeldEntry]
+) -> tuple[Path, bytes] | None:
     from tutr._course.sources import run_git
 
-    # Git may place metadata outside the workspace, including linked worktrees.
-    # It is consulted only for an existing repository, never to run project code.
-    if not any((directory / ".git").exists() for directory in (root, *root.parents)):
-        return
-    checkout = Path(
-        run_git(["rev-parse", "--show-toplevel"], root).decode().strip()
-    ).resolve()
-    relative = root.relative_to(checkout)
+    # A regular .git pointer explicitly permits metadata outside a linked checkout.
+    # Hold that pointer as well as the metadata directories it selects.
+    for directory in (root, *root.parents):
+        marker = directory / ".git"
+        try:
+            mode = marker.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            _exclusion_refusal()
+        parent = _hold_directory(directory, stack, edges)
+        marker_fd = _hold_entry(
+            parent, ".git", stack, edges, flags=os.O_RDONLY | os.O_NONBLOCK
+        )
+        opened = os.fstat(marker_fd).st_mode
+        if not (stat.S_ISREG(opened) or stat.S_ISDIR(opened)):
+            _exclusion_refusal()
+        break
+    else:
+        return None
+    try:
+        checkout = Path(
+            os.path.abspath(
+                run_git(["rev-parse", "--show-toplevel"], root).decode().strip()
+            )
+        )
+        relative = root.relative_to(checkout)
+        raw = (
+            run_git(["rev-parse", "--git-path", "info/exclude"], root).decode().strip()
+        )
+    except (CourseError, UnicodeError, ValueError):
+        _exclusion_refusal()
+    path = Path(os.path.abspath(root / raw))
+    if path.parts[-2:] != ("info", "exclude"):
+        _exclusion_refusal()
     escaped = "".join(
         "\\" + char if char in "\\*?[]#! " else char for char in relative.as_posix()
     )
     prefix = b"" if relative == Path(".") else escaped.encode() + b"/"
-    raw = run_git(["rev-parse", "--git-path", "info/exclude"], root).decode().strip()
-    path = Path(raw)
-    if not path.is_absolute():
-        path = root / path
-    if path.is_symlink():
-        error(
-            "recovery_required",
-            "req-install-store",
-            "Git exclusion file must not be a link.",
+    _verify_exclusion_entries(edges)
+    return path, prefix
+
+
+def _read_exclusion(descriptor: int) -> bytes:
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        _exclusion_refusal()
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    chunks: list[bytes] = []
+    while chunk := os.read(descriptor, 65536):
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@dataclass
+class _ExclusionUpdate:
+    stack: ExitStack
+    edges: list[_HeldEntry]
+    metadata: int
+    prefix: bytes
+    info: int | None = None
+    descriptor: int | None = None
+
+    def open_file(self, *, create: bool = False) -> None:
+        assert self.info is not None
+        flags = os.O_RDWR | os.O_APPEND | os.O_NONBLOCK
+        if create:
+            flags |= os.O_CREAT | os.O_EXCL
+        self.descriptor = _hold_entry(
+            self.info, "exclude", self.stack, self.edges, flags=flags
         )
-    current = path.read_bytes() if path.exists() else b""
-    additions = [
-        prefix + item
-        for item in (
-            b".agents/records/",
-            b".agents/course-snapshots/",
-            b".agents/course-installations/",
-            b".agents/courses.lock.mutex",
+        _read_exclusion(self.descriptor)
+
+    def apply(self) -> None:
+        try:
+            self._apply()
+        except OSError:
+            _exclusion_refusal()
+
+    def _apply(self) -> None:
+        _verify_exclusion_entries(self.edges)
+        if self.info is None:
+            try:
+                os.mkdir("info", dir_fd=self.metadata)
+            except FileExistsError:
+                pass
+            self.info = _hold_entry(
+                self.metadata,
+                "info",
+                self.stack,
+                self.edges,
+                flags=os.O_RDONLY | os.O_DIRECTORY,
+            )
+        if self.descriptor is None:
+            try:
+                self.open_file(create=True)
+            except FileExistsError:
+                # Another held plan may have created this shared metadata suffix.
+                self.open_file()
+        assert self.descriptor is not None
+        current = _read_exclusion(self.descriptor)
+        additions = [
+            self.prefix + item
+            for item in (
+                b".agents/records/",
+                b".agents/course-snapshots/",
+                b".agents/course-installations/",
+                b".agents/courses.lock.mutex",
+                b".agents/courses/",
+            )
+            if self.prefix + item not in current.splitlines()
+        ]
+        _verify_exclusion_entries(self.edges)
+        if not additions:
+            return
+        payload = b"\n" if current and not current.endswith(b"\n") else b""
+        payload += b"\n".join(additions) + b"\n"
+        while payload:
+            count = os.write(self.descriptor, payload)
+            if count == 0:
+                raise OSError("Git exclusion append made no progress")
+            payload = payload[count:]
+        os.fsync(self.descriptor)
+        os.fsync(self.info)
+        os.fsync(self.metadata)
+
+
+def _prepare_exclusions(root: Path, stack: ExitStack) -> Callable[[], None]:
+    root = Path(os.path.abspath(root))
+    edges: list[_HeldEntry] = []
+    _hold_directory(root, stack, edges)
+    destination = _exclusion_destination(root, stack, edges)
+    if destination is None:
+        return lambda: None
+    path, prefix = destination
+    metadata = _hold_directory(path.parent.parent, stack, edges)
+    update = _ExclusionUpdate(stack, edges, metadata, prefix)
+    try:
+        update.info = _hold_entry(
+            metadata,
+            "info",
+            stack,
+            edges,
+            flags=os.O_RDONLY | os.O_DIRECTORY,
         )
-        if prefix + item not in current.splitlines()
-    ]
-    if additions:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("ab") as output:
-            if current and not current.endswith(b"\n"):
-                output.write(b"\n")
-            output.write(b"\n".join(additions) + b"\n")
-            output.flush()
-            os.fsync(output.fileno())
+    except FileNotFoundError:
+        return update.apply
+    try:
+        update.open_file()
+    except FileNotFoundError:
+        pass
+    _verify_exclusion_entries(edges)
+    return update.apply
+
+
+@contextmanager
+def exclusion_plan(root: Path) -> Generator[Callable[[], None]]:
+    """Hold safe Git metadata without writing until the yielded update is called."""
+    with ExitStack() as stack:
+        try:
+            apply = _prepare_exclusions(root, stack)
+        except OSError:
+            _exclusion_refusal()
+        yield apply
+
+
+def add_exclusions(root: Path) -> None:
+    """Keep personal state out of Git through the same no-follow preflight plan."""
+    with exclusion_plan(root) as apply:
+        apply()
 
 
 def publish(
@@ -273,11 +452,7 @@ def publish(
     )
     if "version" in course.summary:
         entry["version"] = course.summary["version"]
-    entry.update(
-        candidate=course.context.candidate,
-        profile=course.context.profile,
-        contract_revision=course.context.contract_revision,
-    )
+    entry["profile"] = course.context.profile
     if source.commit is not None:
         entry["commit"] = source.commit
     # Check known conflicts before creating state or a lock file.

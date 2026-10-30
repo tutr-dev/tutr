@@ -19,12 +19,11 @@ def started_course(tmp_path):
         expected_revision=0, request_key="start"
     )
     expected = {
-        "spec": "1.0",
+        "format": 1,
         "course": "minimal",
         "version": "1.0.0",
         "snapshot": installed.course.identity,
         "profile": "host-attested",
-        "contract_revision": "0.1",
         "generation": 1,
         "history": [],
         "project": None,

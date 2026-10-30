@@ -372,7 +372,7 @@ def test_unsupported_interpretation_preserves_history_and_refuses_mutation(tmp_p
     from tutr._storage import CourseStore
     from tutr.course import ContractContext
 
-    context = ContractContext("0.1", "0.1", "protected")
+    context = ContractContext(profile="protected")
     fixture = FIXTURE
     install_course(fixture, workspace=tmp_path, context=context)
     store = CourseStore.open(tmp_path, "minimal")
@@ -398,7 +398,7 @@ def test_protected_profile_cannot_start_teaching_without_authority(tmp_path):
     install_course(
         FIXTURE,
         workspace=tmp_path,
-        context=ContractContext("0.1", "0.1", "protected"),
+        context=ContractContext(profile="protected"),
     )
     session = Session.open(tmp_path, "minimal")
     before = session.view()

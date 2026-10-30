@@ -29,7 +29,6 @@ FIELDS: dict[str, set[str]] = {
         "source",
         "commit",
         "profile",
-        "contract_revision",
     },
     "course-upgraded": {
         "from",
@@ -38,7 +37,6 @@ FIELDS: dict[str, set[str]] = {
         "source",
         "commit",
         "profile",
-        "contract_revision",
     },
     "project-chosen": {"project"},
     "lesson-started": set(),

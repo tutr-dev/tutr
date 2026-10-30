@@ -42,8 +42,9 @@ def test_unversioned_install_preserves_absence_and_reopens(tmp_path):
     installed = install_course(course_source(tmp_path), workspace=workspace(tmp_path))
     lock = json.loads((installed.workspace / ".agents/courses.lock").read_text())
     assert "version" not in lock["courses"][0]
-    assert lock["courses"][0]["candidate"] == "0.1"
-    assert lock["courses"][0]["contract_revision"] == "0.1"
+    assert "candidate" not in lock["courses"][0]
+    assert "contract_revision" not in lock["courses"][0]
+    assert lock["format"] == 1
     assert lock["courses"][0]["profile"] == "host-attested"
     assert (
         open_installed_course("migration-course", workspace=installed.workspace)
@@ -104,7 +105,7 @@ def test_installed_profile_is_bound_to_retained_provenance(tmp_path, profile):
     installed = install_course(
         course_source(tmp_path),
         workspace=workspace(tmp_path),
-        context=ContractContext("0.1", "0.1", profile),
+        context=ContractContext(profile=profile),
     )
     lock_path = installed.workspace / ".agents/courses.lock"
     lock = json.loads(lock_path.read_text())
