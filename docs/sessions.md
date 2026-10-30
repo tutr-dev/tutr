@@ -39,14 +39,16 @@ The CLI still provides help and version output; learner commands are a later sli
 
 ## Supply host reports
 
-`tutr.host.HostServices` accepts optional learner-input, evidence and judgement services.
+`tutr.host.HostServices` accepts optional learner-input, evidence, judgement, command, observation and assessment-control services.
 Implement the protocols in `tutr.host` and supply them when opening the session.
 Each callback receives an operation binding issued by the session.
 Return that exact binding in the typed report.
 
 - Learner input confirms gates and reports whether a call belongs to the learner, tutor, a decline or an unverified source.
 - Evidence reports a declared check's `pass`, `fail`, `error` or `not-run` outcome and its actual evidence origin.
-- Judgement receives the pinned rubric and an ephemeral submission, and reports bounded criterion counts.
+- Judgement receives the pinned authored prompt, private rubric and ephemeral submission, and reports bounded criterion counts.
+- Observation inspects saved files in the selected project against the pinned `verify` sentence.
+- Assessment controls disable all runner project-writing tools from gated entry until confirmed departure.
 
 Wait for a real learner reply before confirming readiness.
 Permission approval, silence and tutor decisions cannot stand in for that reply.
@@ -56,7 +58,18 @@ Earlier course formats are refused by the reader and installation APIs.
 Their development records are not reinterpreted as 0.1 sessions.
 
 The [command adapter](commands.md) invokes supplied native permission and execution services.
-Bounded project observation and model-judge adapters follow separately.
+Native observers implement `Observation`, returning `ObservationResult` with the complete unchanged request.
+`ObservationCapabilities` must assert scope containment and bounded reads; otherwise the check records `not-run` without dispatch.
+Requests carry literal scopes, resolved targets, absolute excluded roots and fixed `ObservationLimits`.
+Defaults allow 128 files, 262144 bytes per file and 1048576 bytes total.
+Providers enforce scope, exclusions and limits at every actual read, including descendants and filesystem races.
+Only complete inspection can pass or fail; incomplete inspection returns `error`.
+Core derives `observed` attribution and retains no raw observed content.
+Metadata preflight is not kernel isolation or independent host qualification.
+
+A configured native observer takes precedence and never falls back to compatibility evidence reporting.
+An absent observer refuses unless an explicit compatibility reporter is configured.
+Compatibility reporting trusts the provider's bounded outcome without native observation controls.
 The session engine never runs a substitute command when a host service is absent or refuses.
 
 ## Apply legal actions
@@ -108,7 +121,21 @@ The default learner view exposes learner-facing prompts and bounded progress.
 Adapt that guidance when teaching; do not copy raw tutor sections to learners.
 Never serialise a full course definition as learner output.
 
-During explain-back, the host must suspend project editing until the attempt is judged or the learner leaves that step.
+Controlled explain-back requires `AssessmentControls.assessment_mode`.
+Return `AssessmentModeReport` echoing the complete request with strict boolean fields.
+`enter` must disable runner writes before the entry commits or the authored prompt is exposed.
+`assert` confirms both disabled editing and continuous control since entry, including resume.
+Continuity uses course, snapshot, generation, lesson and selected project; a new occurrence proves no continuity.
+The session asserts controls on active views and immediately before and after judgement.
+A lost control hides the prompt and keeps explicit Revise and Skip recovery available.
+`leave` restores editing only after authoritative state confirms departure; a true `editing_disabled` reports release failure.
+Controls remain active after judgement and host failures while the session stays in explain-back.
+Providers atomically fence changes by complete context and revision, so stale leave cannot unlock a newer entry.
+Leave is idempotent; an explicit departure retry can recover interrupted release after reopening.
+If commit outcome is uncertain, inspect committed state and retry the original action and key.
+A historical retry cannot release controls for a concurrent active assessment.
+The host asks open questions and judges only the pinned rubric; core cannot independently verify semantic judgement.
+A judge error creates no new grade or revision, and preserves any previously committed grade as historical evidence.
 Hints and quizzes create no objective credit.
 Quiz answers and cursor state are ephemeral; reopening can restart the quiz without changing recorded progress.
 
