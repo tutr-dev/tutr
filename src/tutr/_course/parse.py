@@ -4,7 +4,6 @@ import json
 import posixpath
 from collections.abc import Mapping
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import Any, Protocol, cast
@@ -24,28 +23,19 @@ from tutr.course import CourseError, Finding
 MARKDOWN = MarkdownIt("commonmark")
 # Retain even unsafe targets so Tutr can refuse them instead of losing syntax.
 MARKDOWN.validateLink = lambda url: True
-DATA = files("tutr").joinpath("resources", "contracts", "schemas")
-KINDS = ("course", "lesson", "phase", "checks", "rubric", "feedback", "lock")
-SCHEMA_SETS: dict[str, dict[str, Any]] = {
-    candidate: {
-        kind: json.loads(directory.joinpath(kind + ".schema.json").read_text())
-        for kind in KINDS
-    }
-    for candidate, directory in (
-        ("1.0.0", DATA),
-        ("1.0.0-rc.1", ROOT.joinpath(REVISION, "schemas")),
-    )
+DATA = ROOT.joinpath(REVISION, "schemas")
+KINDS = ("course", "lesson", "rubric", "quiz", "progress")
+SCHEMAS: dict[str, Any] = {
+    kind: json.loads(DATA.joinpath(kind + ".schema.json").read_text()) for kind in KINDS
 }
-SCHEMAS = SCHEMA_SETS["1.0.0"]
+SCHEMA_SETS = {"0.1": SCHEMAS}
 REGISTRY: Registry[Any] = Registry[Any]().with_resources(
-    (schema["$id"], Resource.from_contents(schema))
-    for schemas in SCHEMA_SETS.values()
-    for schema in schemas.values()
+    (schema["$id"], Resource.from_contents(schema)) for schema in SCHEMAS.values()
 )
 
 
 def validate(
-    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "1.0.0"
+    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "0.1"
 ) -> None:
     authored_metadata = metadata.get("metadata")
     if (
@@ -55,7 +45,7 @@ def validate(
             not isinstance(key, str) for key in cast(dict[Any, Any], authored_metadata)
         )
     ):
-        refuse("schema-course", path, "Metadata must map strings to strings.")
+        refuse("schema-course", path, "Metadata keys must be strings.")
     validator: Any = Draft202012Validator(
         SCHEMA_SETS[candidate][kind], registry=REGISTRY
     )
@@ -68,7 +58,7 @@ def validate(
 
 
 def extensions(
-    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "1.0.0"
+    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "0.1"
 ) -> list[Finding]:
     known: set[str] = set(SCHEMA_SETS[candidate][kind]["properties"])
     return [
@@ -126,12 +116,25 @@ def document(text: str, path: str) -> Document:
         if token.type == "heading_open" and token.tag == "h2"
     ]
     sections: dict[str, str] = {}
-    for index, (_, token, title) in enumerate(headings):
+    for _, token, title in headings:
         assert token.map is not None
-        last = headings[index + 1][1].map if index + 1 < len(headings) else None
-        content = "".join(
-            body_lines[token.map[1] : last[0] if last else len(body_lines)]
-        ).strip()
+        following = next(
+            (
+                other
+                for other in tokens
+                if other.type == "heading_open"
+                and other.tag in {"h1", "h2"}
+                and other.map is not None
+                and other.map[0] >= token.map[1]
+            ),
+            None,
+        )
+        end_line = (
+            following.map[0]
+            if following is not None and following.map
+            else len(body_lines)
+        )
+        content = "".join(body_lines[token.map[1] : end_line]).strip()
         sections[title] = content
     return Document(
         cast(dict[str, Any], metadata), body, tokens, MappingProxyType(sections)
@@ -298,7 +301,7 @@ class Tree:
     def protected(path: str) -> bool:
         parts = path.split("/")
         return "tutor" in parts or any(
-            parts[i : i + 2] == ["scripts", "fixtures"] for i in range(len(parts))
+            parts[i : i + 2] == ["checks", "fixtures"] for i in range(len(parts))
         )
 
     def resource(
@@ -349,8 +352,11 @@ class Tree:
     ) -> None:
         for target in links(tokens):
             if target.startswith("project:"):
-                project_link(target[8:], path)
-                continue
+                refuse(
+                    "req-project-link",
+                    path,
+                    "Project links are unsupported in Agent Courses 0.1.",
+                )
             if target.startswith("https:"):
                 parsed = urlsplit(target)
                 if (

@@ -6,11 +6,9 @@ from pathlib import Path
 import pytest
 
 from tutr._storage import CourseStore
-from tutr.course import HOST_ATTESTED_RC1, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/minimal"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/minimal"
 
 
 def installed(tmp_path, *, calls=False):
@@ -25,11 +23,12 @@ def installed(tmp_path, *, calls=False):
         lesson = source / "finish/LESSON.md"
         lesson.write_text(
             lesson.read_text().replace(
-                "id: finish",
-                "id: finish\ncalls:\n- id: choose-example\n  ask: Which example?",
+                "stage: demonstrate",
+                "stage: demonstrate\ncalls:\n- id: choose-example\n"
+                "  ask: Which example?",
             )
         )
-    install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
     return workspace
 
 
@@ -40,7 +39,7 @@ def test_start_is_durable_and_projection_is_derived(tmp_path):
     first = store.start(expected_revision=0, request_key="start")
     assert first.revision == 1
     assert first.record["profile"] == "host-attested"
-    assert first.record["contract_revision"] == "host-attested-rc1"
+    assert first.record["contract_revision"] == "0.1"
     assert first.record["generation"] == 1
     record = workspace / ".agents/records/minimal/record.json"
     record.write_text("{}")
@@ -192,16 +191,16 @@ def test_explicit_upgrade_archives_profile_and_rejects_old_admission(tmp_path):
         course_file.read_text().replace("version: 1.0.0", "version: 1.1.0")
     )
     upgraded = store.upgrade(
-        target, context=HOST_ATTESTED_RC1, expected_revision=3, request_key="upgrade"
+        target, context=HOST_ATTESTED_01, expected_revision=3, request_key="upgrade"
     )
     assert upgraded.record["generation"] == 2
     assert upgraded.record["history"][0]["snapshot"] == first.record["snapshot"]
     assert upgraded.record["history"][0]["profile"] == "host-attested"
-    assert upgraded.record["history"][0]["contract_revision"] == "host-attested-rc1"
+    assert upgraded.record["history"][0]["contract_revision"] == "0.1"
     assert upgraded.record["position"] is None
     assert upgraded.record["lessons"] == {}
     back = store.upgrade(
-        FIXTURE, context=HOST_ATTESTED_RC1, expected_revision=4, request_key="back"
+        FIXTURE, context=HOST_ATTESTED_01, expected_revision=4, request_key="back"
     )
     assert back.record["generation"] == 3
     assert [item["generation"] for item in back.record["history"]] == [1, 2]
@@ -214,13 +213,10 @@ def test_explicit_upgrade_archives_profile_and_rejects_old_admission(tmp_path):
     "ownership", ["learner", "tutor", "unverified", "missing", "skip"]
 )
 def test_profile_aware_completion_derives_objectives(tmp_path, ownership):
-    source = (
-        Path(__file__).parent
-        / "fixtures/contracts/host-attested-rc1/examples/quickstart"
-    )
+    source = Path(__file__).parent / "fixtures/tutr/quickstart"
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
     store = CourseStore.open(workspace, "quickstart")
     store.start(expected_revision=0, request_key="start")
 
@@ -320,13 +316,10 @@ def test_invalid_judgements_never_reach_admission_evidence(tmp_path, outcome):
 
 
 def test_latest_failed_judgement_and_denied_check_do_not_pass(tmp_path):
-    source = (
-        Path(__file__).parent
-        / "fixtures/contracts/host-attested-rc1/examples/quickstart"
-    )
+    source = Path(__file__).parent / "fixtures/tutr/quickstart"
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
     store = CourseStore.open(workspace, "quickstart")
     store.start(expected_revision=0, request_key="start")
     store.append(
@@ -460,7 +453,7 @@ def test_consent_survives_upgrade_and_duplicate_decline_is_not_repeated(tmp_path
     path = target / "COURSE.md"
     path.write_text(path.read_text().replace("version: 1.0.0", "version: 1.1.0"))
     result = store.upgrade(
-        target, context=HOST_ATTESTED_RC1, expected_revision=6, request_key="upgrade"
+        target, context=HOST_ATTESTED_01, expected_revision=6, request_key="upgrade"
     )
     assert result.record["consent"] == before["consent"]
     assert result.record["declined"] == before["declined"]

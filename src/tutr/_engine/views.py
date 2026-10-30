@@ -39,7 +39,7 @@ def steps(lesson: LessonDefinition) -> tuple[str, ...]:
         *("calls",) * bool(lesson.calls),
         *("check",) * bool(lesson.checks),
         "review",
-        *("explain-back",) * (lesson.rubric is not None),
+        *("explain-back",) * ("Explain back" in lesson.sections),
     )
 
 

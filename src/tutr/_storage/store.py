@@ -11,13 +11,12 @@ import secrets
 from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
 from filelock import Timeout, UnixFileLock
 
-from tutr._course.context import STABLE, installation_context, retained_interpretation
+from tutr._course.context import retained_interpretation
 from tutr._course.install import (
     add_exclusions,
     atomic_json,
@@ -29,7 +28,7 @@ from tutr._course.install import (
     verify,
     workspace_root,
 )
-from tutr._storage.events import LESSON_KINDS, encode, valid, writer_input
+from tutr._storage.events import LESSON_KINDS, pending_event, valid, writer_input
 from tutr._storage.journal import Journal, append_bytes, preserve_tail, read_journal
 from tutr._storage.models import Admission, Operation, StoredView, refuse
 from tutr._storage.replay import Replay
@@ -39,6 +38,7 @@ from tutr.course import (
     CourseError,
     Finding,
     InstalledCourse,
+    PreparedProject,
 )
 
 KEY = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
@@ -226,7 +226,7 @@ class CourseStore:
         request_key: str,
     ) -> StoredView:
         """Prepare and record one project while excluding competing writers."""
-        from tutr.course import prepare_project
+        from tutr._course.prepare import project as prepare_project
 
         with self._locked():
             replay, journal, admissions = self._load()
@@ -256,17 +256,25 @@ class CourseStore:
                     "Inspect the committed request before preparing files.",
                 )
             self._check_reservation(admissions, request_key)
+
+            def preflight(prepared: PreparedProject) -> None:
+                pending_event(
+                    {
+                        "kind": "project-chosen",
+                        "project": self._project_fields(prepared),
+                    },
+                    journal.revision + 1,
+                    request_key,
+                    current=replay.record["contract_revision"] is not None,
+                )
+
             prepared = prepare_project(
-                installed, choice=choice, destination=destination
+                installed,
+                choice=choice,
+                destination=destination,
+                before_write=preflight,
             )
-            project = {
-                "kind": prepared.kind,
-                "path": prepared.root.relative_to(self.root).as_posix(),
-            }
-            if prepared.source is not None:
-                project["source"] = prepared.source
-            if prepared.commit is not None:
-                project["commit"] = prepared.commit
+            project = self._project_fields(prepared)
             return self._commit(
                 {"kind": "project-chosen", "project": project},
                 replay,
@@ -275,6 +283,17 @@ class CourseStore:
                 expected_revision,
                 request_key,
             )
+
+    def _project_fields(self, prepared: PreparedProject) -> dict[str, Any]:
+        project: dict[str, Any] = {
+            "kind": prepared.kind,
+            "path": prepared.root.relative_to(self.root).as_posix(),
+        }
+        if prepared.source is not None:
+            project["source"] = prepared.source
+        if prepared.commit is not None:
+            project["commit"] = prepared.commit
+        return project
 
     def _installed_entry(self) -> dict[str, Any]:
         lock = read_lock(self.root)
@@ -328,12 +347,13 @@ class CourseStore:
             "version": event["version"],
             "source": event["source"],
         }
-        if context != installation_context(STABLE):
-            entry.update(
-                candidate=context.get("candidate"),
-                profile=event.get("profile"),
-                contract_revision=event.get("contract_revision"),
-            )
+        if entry["version"] is None:
+            entry.pop("version")
+        entry.update(
+            candidate=context.get("candidate"),
+            profile=event.get("profile"),
+            contract_revision=event.get("contract_revision"),
+        )
         if "commit" in event:
             entry["commit"] = event["commit"]
         try:
@@ -518,18 +538,19 @@ class CourseStore:
         course = replay.course
         entry: dict[str, Any] = {
             "name": self.name,
-            "version": course.summary["version"],
+            "version": course.summary.get("version"),
             "identity": course.identity,
             "source": event["source"],
         }
         if "commit" in event:
             entry["commit"] = event["commit"]
-        if course.context != STABLE:
-            entry.update(
-                candidate=course.context.candidate,
-                profile=course.context.profile,
-                contract_revision=course.context.contract_revision,
-            )
+        if entry["version"] is None:
+            entry.pop("version")
+        entry.update(
+            candidate=course.context.candidate,
+            profile=course.context.profile,
+            contract_revision=course.context.contract_revision,
+        )
         lock = read_lock(self.root)
         previous = next(
             (item for item in lock["courses"] if item["name"] == self.name), None
@@ -634,17 +655,12 @@ class CourseStore:
         self._check_reservation(admissions, request_key, admission)
         if type(expected_revision) is not int or expected_revision != journal.revision:
             refuse("stale_revision", "Read committed state before another mutation.")
-        event = {
-            **data,
-            "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "_tutr": {"revision": journal.revision + 1, "request_key": request_key},
-        }
         current = replay.record["contract_revision"] is not None
-        if event["kind"] == "course-started":
-            current = "contract_revision" in event
-        if not valid(event, current=current):
-            refuse("invalid_action", "The journal event violates the pinned contract.")
-        payload = encode(event)
+        if data["kind"] == "course-started":
+            current = "contract_revision" in data
+        event, payload = pending_event(
+            data, journal.revision + 1, request_key, current=current
+        )
         # Evaluate against a detached projection before the durable commit point.
         candidate = Replay(
             self._resolve,
@@ -678,7 +694,7 @@ class CourseStore:
         event = {
             "kind": kind,
             "source": entry["source"],
-            "version": course.summary["version"],
+            "version": course.summary.get("version"),
         }
         if kind == "course-started":
             event.update(course=self.name, snapshot=course.identity)
@@ -686,11 +702,10 @@ class CourseStore:
             event["to"] = course.identity
         if "commit" in entry:
             event["commit"] = entry["commit"]
-        if course.context != STABLE:
-            event.update(
-                profile=course.context.profile,
-                contract_revision=course.context.contract_revision,
-            )
+        event.update(
+            profile=course.context.profile,
+            contract_revision=course.context.contract_revision,
+        )
         return event
 
     def admit(
@@ -845,12 +860,9 @@ class CourseStore:
                     "The admission already names a different bounded outcome.",
                 )
             self._validate_pending(binding, replay, journal.revision)
-            proposed = {**data, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
-            if not valid(proposed, current=True):
-                refuse("invalid_action", "The reported outcome violates the contract.")
-            encode(proposed)
-            if not KEY.fullmatch(request_key):
+            if type(request_key) is not str or not KEY.fullmatch(request_key):
                 refuse("invalid_action", "Use an opaque bounded request key.")
+            pending_event(data, journal.revision + 1, request_key, current=True)
             binding.update(request_key=request_key, outcome=dict(outcome))
             self._save_admissions(admissions)
             return self._commit(
@@ -970,11 +982,13 @@ class CourseStore:
             entry: dict[str, Any] = {
                 "source": resolved.source,
                 "name": self.name,
-                "version": course.summary["version"],
+                "version": course.summary.get("version"),
                 "identity": course.identity,
             }
             if resolved.commit is not None:
                 entry["commit"] = resolved.commit
+            if entry.get("version") is None:
+                entry.pop("version", None)
             entry.update(
                 candidate=course.context.candidate,
                 profile=course.context.profile,

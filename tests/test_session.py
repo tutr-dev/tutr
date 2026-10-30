@@ -4,17 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from tutr.course import HOST_ATTESTED_RC1, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 from tutr.host import GateReport, HostServices
 from tutr.session import Advance, ChooseProject, Session, Start
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/minimal"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/minimal"
 
 
 def test_open_start_goal_and_missing_gate_are_truthful(tmp_path):
-    install_course(FIXTURE, workspace=tmp_path, context=HOST_ATTESTED_RC1)
+    install_course(FIXTURE, workspace=tmp_path, context=HOST_ATTESTED_01)
     session = Session.open(tmp_path, "minimal")
     assert session.view().revision == 0
     assert session.view().legal_actions == ("Start",)
@@ -40,7 +38,7 @@ def test_open_start_goal_and_missing_gate_are_truthful(tmp_path):
 def test_history_revision_and_original_outcome_are_coherent(tmp_path):
     from tutr._storage import CourseStore
 
-    install_course(FIXTURE, workspace=tmp_path, context=HOST_ATTESTED_RC1)
+    install_course(FIXTURE, workspace=tmp_path, context=HOST_ATTESTED_01)
     store = CourseStore.open(tmp_path, "minimal")
     started = store.start(expected_revision=0, request_key="start")
     with pytest.raises(CourseError) as stale:
@@ -65,7 +63,7 @@ def test_session_refuses_cached_definition_after_external_upgrade(tmp_path):
 
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_01)
     session = Session.open(workspace, "minimal")
     session.apply(Start(), expected_revision=0, request_key="start")
     source = tmp_path / "next" / "minimal"
@@ -73,7 +71,7 @@ def test_session_refuses_cached_definition_after_external_upgrade(tmp_path):
     file = source / "COURSE.md"
     file.write_text(file.read_text().replace("version: 1.0.0", "version: 1.1.0"))
     CourseStore.open(workspace, "minimal").upgrade(
-        source, context=HOST_ATTESTED_RC1, expected_revision=1, request_key="upgrade"
+        source, context=HOST_ATTESTED_01, expected_revision=1, request_key="upgrade"
     )
     with pytest.raises(CourseError) as stale:
         session.view()
@@ -93,12 +91,13 @@ def test_private_dispatch_key_is_single_use_across_restart(tmp_path, failure):
     file = source / "finish/LESSON.md"
     file.write_text(
         file.read_text().replace(
-            "id: finish", "id: finish\ncalls:\n- id: pick\n  ask: Choose."
+            "stage: demonstrate",
+            "stage: demonstrate\ncalls:\n- id: pick\n  ask: Choose.",
         )
     )
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
     store = CourseStore.open(workspace, "minimal")
     store.start(expected_revision=0, request_key="start")
     store.append(
@@ -158,7 +157,7 @@ def test_private_dispatch_key_is_single_use_across_restart(tmp_path, failure):
 def test_public_view_serialises_as_a_dataclass_without_internal_content(tmp_path):
     from dataclasses import asdict
 
-    install_course(FIXTURE, workspace=tmp_path, context=HOST_ATTESTED_RC1)
+    install_course(FIXTURE, workspace=tmp_path, context=HOST_ATTESTED_01)
     view = Session.open(tmp_path, "minimal").view()
     assert asdict(view)["content"] == {}
 
@@ -170,7 +169,7 @@ def test_malformed_host_fields_refuse_without_serialising_private_data(tmp_path,
     from tutr.session import RunCheck
 
     fixture = FIXTURE.parent / "quickstart"
-    install_course(fixture, workspace=tmp_path, context=HOST_ATTESTED_RC1)
+    install_course(fixture, workspace=tmp_path, context=HOST_ATTESTED_01)
     store = CourseStore.open(tmp_path, "quickstart")
     store.start(expected_revision=0, request_key="start")
     store.append(
@@ -211,7 +210,7 @@ def test_malformed_host_fields_refuse_without_serialising_private_data(tmp_path,
     assert session.view().revision == 4
 
 
-def starter_session(tmp_path, options="own, starter"):
+def starter_session(tmp_path, options="own, ./assets/starter"):
     import shutil
 
     source = tmp_path / "source" / "minimal"
@@ -225,7 +224,7 @@ def starter_session(tmp_path, options="own, starter"):
     (starter / "owned.txt").write_text("starter content")
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
 
     class Host:
         def confirm_gate(self, request):
@@ -236,14 +235,18 @@ def starter_session(tmp_path, options="own, starter"):
     return workspace, session
 
 
-def test_default_starter_selection_retry_never_copies_again(tmp_path):
+def test_local_project_selection_retry_never_copies_again(tmp_path):
     workspace, session = starter_session(tmp_path)
     chosen = session.apply(
-        ChooseProject("starter"), expected_revision=1, request_key="project"
+        ChooseProject("./assets/starter", "minimal"),
+        expected_revision=1,
+        request_key="project",
     )
     (workspace / "minimal/owned.txt").write_text("learner edit")
     retried = session.apply(
-        ChooseProject("starter"), expected_revision=1, request_key="project"
+        ChooseProject("./assets/starter", "minimal"),
+        expected_revision=1,
+        request_key="project",
     )
     assert retried == chosen
     assert (workspace / "minimal/owned.txt").read_text() == "learner edit"
@@ -285,7 +288,9 @@ def test_project_preparation_serialises_with_competing_writer(tmp_path, monkeypa
     thread.start()
     try:
         chosen = session.apply(
-            ChooseProject("starter"), expected_revision=1, request_key="project"
+            ChooseProject("./assets/starter", "minimal"),
+            expected_revision=1,
+            request_key="project",
         )
         assert chosen.revision == 2
     finally:
@@ -296,7 +301,7 @@ def test_project_preparation_serialises_with_competing_writer(tmp_path, monkeypa
 
 
 def test_local_project_retry_uses_original_selection_and_root(tmp_path):
-    workspace, session = starter_session(tmp_path, "own, starter, ./assets/starter")
+    workspace, session = starter_session(tmp_path, "own, ./assets/starter")
     chosen = session.apply(
         ChooseProject("./assets/starter", "practice"),
         expected_revision=1,
@@ -321,33 +326,36 @@ def test_local_project_retry_uses_original_selection_and_root(tmp_path):
     assert conflict.value.code == "request_conflict"
 
 
-@pytest.mark.parametrize("destination", [None, "custom"])
+@pytest.mark.parametrize("destination", ["minimal/sub", "custom/sub"])
 def test_git_selection_records_actual_editable_root_and_retries(
     tmp_path, monkeypatch, destination
 ):
     import json
 
-    import tutr.course
+    from tutr._course import prepare
     from tutr.course import PreparedProject
 
-    choice = "gh:example/starter#sub"
-    workspace, session = starter_session(tmp_path, f"own, starter, {choice}")
+    choice = "git+https://example.com/starter@v1"
+    workspace, session = starter_session(tmp_path, f"own, {choice}")
     calls = []
 
-    def prepared(installed, *, choice, destination):
+    def prepared(installed, *, choice, destination, before_write=None):
+        root = workspace / destination
+        result = PreparedProject(root, "git", ".", choice, "c" * 40)
+        if before_write is not None:
+            before_write(result)
         calls.append(choice)
-        root = workspace / (destination or "minimal") / "sub"
         root.mkdir(parents=True)
-        return PreparedProject(root, "git", "sub", choice, "c" * 40)
+        return result
 
-    monkeypatch.setattr(tutr.course, "prepare_project", prepared)
+    monkeypatch.setattr(prepare, "project", prepared)
     chosen = session.apply(
         ChooseProject(choice, destination), expected_revision=1, request_key="project"
     )
     project = json.loads(
         (workspace / ".agents/records/minimal/record.json").read_text()
     )["project"]
-    assert project["path"] == f"{destination or 'minimal'}/sub"
+    assert project["path"] == destination
     assert project["source"] == choice
     assert (
         session.apply(
@@ -360,23 +368,12 @@ def test_git_selection_records_actual_editable_root_and_retries(
     assert calls == [choice]
 
 
-@pytest.mark.parametrize("candidate", ["stable", "protected-rc1"])
-def test_unsupported_interpretation_preserves_history_and_refuses_mutation(
-    tmp_path, candidate
-):
+def test_unsupported_interpretation_preserves_history_and_refuses_mutation(tmp_path):
     from tutr._storage import CourseStore
     from tutr.course import ContractContext
 
-    context = (
-        None
-        if candidate == "stable"
-        else ContractContext("1.0.0-rc.1", "host-attested-rc1", "protected")
-    )
-    fixture = (
-        Path(__file__).parent / "fixtures/contracts/examples/minimal"
-        if candidate == "stable"
-        else FIXTURE
-    )
+    context = ContractContext("0.1", "0.1", "protected")
+    fixture = FIXTURE
     install_course(fixture, workspace=tmp_path, context=context)
     store = CourseStore.open(tmp_path, "minimal")
     store.start(expected_revision=0, request_key="retained-start")
@@ -395,10 +392,26 @@ def test_unsupported_interpretation_preserves_history_and_refuses_mutation(
     assert session.view().progress.objectives == ()
 
 
+def test_protected_profile_cannot_start_teaching_without_authority(tmp_path):
+    from tutr.course import ContractContext
+
+    install_course(
+        FIXTURE,
+        workspace=tmp_path,
+        context=ContractContext("0.1", "0.1", "protected"),
+    )
+    session = Session.open(tmp_path, "minimal")
+    before = session.view()
+    with pytest.raises(CourseError) as caught:
+        session.apply(Start(), expected_revision=0, request_key="start")
+    assert caught.value.code == "unsupported_capability"
+    assert session.view() == before
+
+
 def test_contained_symlink_project_retry_preserves_original_effective_scope(
     tmp_path, monkeypatch
 ):
-    import tutr.course
+    from tutr._course import prepare
 
     workspace, session = starter_session(tmp_path)
     (workspace / "real").mkdir()
@@ -412,7 +425,7 @@ def test_contained_symlink_project_retry_preserves_original_effective_scope(
     def unexpected(*args, **kwargs):
         pytest.fail("A committed retry must not prepare project files.")
 
-    monkeypatch.setattr(tutr.course, "prepare_project", unexpected)
+    monkeypatch.setattr(prepare, "project", unexpected)
     assert (
         session.apply(
             ChooseProject("own", "selected"), expected_revision=1, request_key="project"
@@ -436,7 +449,7 @@ def test_committed_retry_after_upgrade_keeps_original_snapshot_interpretation(tm
 
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_01)
     first = Session.open(workspace, "minimal").apply(
         Start(), expected_revision=0, request_key="start"
     )
@@ -445,7 +458,7 @@ def test_committed_retry_after_upgrade_keeps_original_snapshot_interpretation(tm
     file = source / "COURSE.md"
     file.write_text(file.read_text().replace("version: 1.0.0", "version: 1.1.0"))
     CourseStore.open(workspace, "minimal").upgrade(
-        source, context=HOST_ATTESTED_RC1, expected_revision=1, request_key="upgrade"
+        source, context=HOST_ATTESTED_01, expected_revision=1, request_key="upgrade"
     )
     resumed = Session.open(workspace, "minimal")
     assert resumed.view().snapshot != first.snapshot

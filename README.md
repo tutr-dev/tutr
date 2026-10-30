@@ -1,6 +1,6 @@
 # Tutr
 
-Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders under an explicit contract context through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. The SDK now provides durable history, typed teaching sessions and permission-backed command checks. Learner CLI commands and host qualification remain future work; this is not a stable Tutr release.
+Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders using the Agent Courses 0.1 format through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. The SDK now provides durable history, typed teaching sessions and permission-backed command checks. Learner CLI commands and host qualification remain future work; this is not a stable Tutr release.
 
 ## Install the foundation
 
@@ -31,12 +31,12 @@ Pass a directory containing `COURSE.md` to the SDK:
 
 ```python
 from pathlib import Path
-from tutr.course import HOST_ATTESTED_RC1, CourseError, open_course
+from tutr.course import HOST_ATTESTED_01, CourseError, open_course
 
 try:
     course = open_course(
-        Path("./courses/quickstart"),
-        context=HOST_ATTESTED_RC1,
+        Path("./examples/minimal"),
+        context=HOST_ATTESTED_01,
     )
 except CourseError as error:
     print(error.code)
@@ -48,19 +48,17 @@ else:
     print([lesson.id for lesson in course.lessons])
 ```
 
-The new RC1 label also existed historically, so the format string cannot select its interpretation.
-Pass `HOST_ATTESTED_RC1` explicitly for the current recommended contract.
-It equals `ContractContext("1.0.0-rc.1", "host-attested-rc1")`.
-Its default policy is `host-attested`; select `"protected"` as the third argument for that installation policy.
-The frozen `course.context` discloses the selected candidate, revision and profile.
-Reader and installation profile selection records policy only. The [teaching-session SDK](docs/sessions.md) derives settlement from required reported evidence; no protected authority is provided.
-Unknown or missing RC1 context raises `invalid_context` with `req-contract-context` before installation writes.
-Original stable `1.0.0` courses retain their original interpretation and may still omit context.
-Historical RC1 and RC2 interpretations are unsupported and refuse explicitly.
+Tutr accepts courses declaring `spec: "0.1"` and refuses earlier formats.
+The default context is `HOST_ATTESTED_01`, with Tutr's ordinary `host-attested` policy.
+A caller may retain the optional `protected` installation policy, but no protected teaching authority is provided.
+The frozen `course.context` discloses the selected Tutr policy.
+The [teaching-session SDK](docs/sessions.md) derives settlement from required reported evidence and honest learner attribution.
+Unsupported context is refused before installation writes.
+Existing development installations are not silently reinterpreted as 0.1.
 
 `open_course` returns a frozen `CourseDefinition` with immutable mappings and ordered lesson tuples.
 It checks the pinned schemas, Markdown structure, curriculum order, identifiers, check ownership, objectives, assessments and contained resources.
-Lessons retain their explicit ids when a bundle moves.
+Lesson IDs come from their containing folder names; moving the whole course keeps them unchanged.
 Unknown optional fields are ignored; `warnings` reports them without activating extensions.
 The YAML interpretation is 1.2: `true` and `false` are booleans; `yes`, `no`, `on` and `off` remain strings.
 Duplicate mapping keys and unsafe YAML tags refuse the read.
@@ -72,7 +70,7 @@ Applications must enforce audience rules before presenting that material.
 The summary projection uses course metadata only; full course validation separately checks local tutor files.
 Definitions omit teaching content from their default representation.
 
-The identity follows the [pinned Agent Courses identity contract](https://github.com/agentcourses/agentcourses/blob/7ba8465397c16f8a87442326b9693442a6d77c3f/spec/identity.md).
+Tutr retains its own internal content identity; Agent Courses 0.1 does not define that format.
 It includes paths, normalised text line endings, literal link text and empty included directories.
 Parsing and hashing use one captured byte view; observed changes during capture refuse the read.
 Identity proves authored bytes, not publisher authenticity or course safety.
@@ -94,17 +92,17 @@ From this checkout, use the [small example course](examples/minimal/COURSE.md):
 ```python
 from pathlib import Path
 from tutr.course import (
-    HOST_ATTESTED_RC1, install_course, prepare_project, prepare_lesson,
+    HOST_ATTESTED_01, install_course, prepare_project, prepare_lesson,
 )
 
 workspace = Path("./learning")
 workspace.mkdir(exist_ok=True)
 installed = install_course(
     Path("examples/minimal"), workspace=workspace,
-    context=HOST_ATTESTED_RC1,
+    context=HOST_ATTESTED_01,
 )
-project = prepare_project(installed, choice="starter", destination="my-project")
-copied = prepare_lesson(installed, project, "write-plan")
+project = prepare_project(installed, choice="./starter", destination="my-project")
+copied = prepare_lesson(installed, project, "make")
 print(project.root, copied)
 ```
 
@@ -119,9 +117,9 @@ It uses the caller's configured Git credentials, without checking out files, run
 Submodules are refused.
 
 `prepare_project` requires a supplied choice when a course offers alternatives.
-A single option is selected automatically.
-An `own` project must exist; a `starter`, local folder or Git project uses a fresh or empty destination.
-For Git projects, the destination is the checkout root; a `#folder` becomes the editable project root inside it.
+Selecting an `own` project is explicit, even when it is the only option.
+An `own` project must exist. A local folder or Git project needs an explicit fresh or empty destination.
+Projects use `own`, `./folder` or a pinned `git+https://host/repository@ref`; Git project subfolders are unsupported.
 Git metadata is generated locally with a detached HEAD and a new index; remote working-tree configuration and hooks are never copied.
 Local project options resolve inside the installed course, never the author's original folder.
 Copying materialises contained source links as ordinary files or directories.
@@ -130,15 +128,15 @@ Execution permission does not invoke the file; preparation never runs authored c
 Permissions are not part of portable course identity.
 Every source and target is checked before any project file is written.
 Existing files are never replaced; a collision refuses the entire selected copy.
-`prepare_lesson` copies only that lesson's listed additions, relative to its own starter folder.
-Omitted additions return an empty tuple.
+`prepare_lesson` copies the full inventory of that lesson's `starter/` folder.
+A lesson without starter files returns an empty tuple.
 
 For later inspection, call `open_installed_course("minimal", workspace=workspace)`.
 It verifies retained bytes and original installation context without fetching a newer source.
 The selected profile cannot change on an individual preparation or repeated installation.
 The lock and retained installation context must agree before interpreting the snapshot.
 Missing or unsupported retained context refuses with recovery advice.
-Stable installations retain their original lock and context bytes without relabelling.
+Earlier-format installations are refused with recovery advice; they are never relabelled as 0.1.
 An identical install reuses the pin; changed content requires an explicit upgrade. Public upgrade preview and acceptance remain future work.
 Keep the existing editable project when resuming; preparation is a first-start operation and does not resume a session.
 Repeated starter or lesson preparation refuses existing files.

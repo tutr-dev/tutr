@@ -1,5 +1,4 @@
 ---
-id: explain-choice
 title: Explain your choice
 stage: demonstrate
 objectives:

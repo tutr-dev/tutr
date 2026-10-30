@@ -8,7 +8,7 @@ import pytest
 
 from tutr.course import CourseError, open_course
 
-EXAMPLES = Path(__file__).parent / "fixtures" / "contracts" / "examples"
+EXAMPLES = Path(__file__).parent / "fixtures" / "tutr"
 
 
 @pytest.fixture
@@ -55,6 +55,7 @@ def test_readonly_immutable_definition_and_catalogue(course):
         "name": "quickstart",
         "description": "Build a one-file agent and explain it. For beginners.",
         "version": "1.0.0",
+        "spec": "0.1",
         "license": "Apache-2.0",
     }
     assert "Build" in definition.lessons[1].sections
@@ -69,10 +70,8 @@ def test_readonly_immutable_definition_and_catalogue(course):
 
 @pytest.mark.parametrize("replacement", ["null", "1.0", '"2.0.0"', "false", "[]"])
 def test_format_precedes_other_validation(course, replacement):
-    change(
-        course / "COURSE.md", "format: 1.0.0", f"format: {replacement}\nchecks: null"
-    )
-    refuses(course, "req-format-identifier", "COURSE.md")
+    change(course / "COURSE.md", 'spec: "0.1"', f"spec: {replacement}\nchecks: null")
+    refuses(course, "unsupported-spec", "COURSE.md")
 
 
 def test_duplicate_yaml_is_not_silently_overwritten(course):
@@ -85,27 +84,27 @@ def test_duplicate_yaml_is_not_silently_overwritten(course):
 @pytest.mark.parametrize(
     ("before", "after", "code"),
     [
-        ("## Outcome", "### Outcome", "req-course-headings"),
+        ("## Lessons", "### Lessons", "req-course-headings"),
         ("## Outcome", "## Outcome\n\n## Outcome", "req-course-headings"),
-        ("learn/PHASE.md", "learn/intro/LESSON.md", "req-lesson-list"),
+        ("learn/finish/LESSON.md", "learn/intro/LESSON.md", "req-lesson-list"),
         (
-            "1. [Build and explain](learn/PHASE.md)",
-            "1. [One](learn/PHASE.md) [Two](learn/PHASE.md)",
+            "1. [Meet the agent](learn/intro/LESSON.md)",
+            "1. [One](learn/intro/LESSON.md) [Two](learn/intro/LESSON.md)",
             "req-lesson-list",
         ),
         (
-            "1. [Build and explain](learn/PHASE.md)",
-            "- [Build and explain](learn/PHASE.md)",
+            "1. [Meet the agent](learn/intro/LESSON.md)",
+            "1. Missing lesson link",
             "req-lesson-list",
         ),
         ("name: quickstart", "name: other", "req-course-name"),
         ("version: 1.0.0", "version: 1.0", "schema-course"),
         ("project:\n- own", "project: []", "schema-course"),
-        ("license: Apache-2.0", 'license: Apache-2.0\nspec: "2.0"', "unsupported-spec"),
+        ('spec: "0.1"', 'spec: "2.0"', "unsupported-spec"),
         (
             "license: Apache-2.0",
-            "license: Apache-2.0\nchecks: []",
-            "req-check-declaration",
+            "metadata: {author: 1}",
+            "schema-course",
         ),
     ],
 )
@@ -118,11 +117,11 @@ def test_course_contract_rejections(course, before, after, code):
     ("before", "after", "code"),
     [
         ("## Goal", "### Goal", "req-lesson-headings"),
-        ("## Build", "## Task", "req-lesson-headings"),
-        ("id: make", "id: intro", "req-lesson-id-and-stage"),
+        ("## Goal", "## Task", "req-lesson-headings"),
+        ("title: Make the agent", "title: ", "schema-lesson"),
         ("by: agent-runs", "by: final-check", "req-objective-reference"),
         ("by: agent-runs", "by: explain-back", "req-objective-reference"),
-        ("stage: build", "stage: demonstrate", "req-lesson-id-and-stage"),
+        ("stage: build", "stage: impossible", "schema-lesson"),
         ("scope:\n  - agent.py", "scope: []", "schema-lesson"),
     ],
 )
@@ -132,7 +131,7 @@ def test_lesson_contract_rejections(course, before, after, code):
 
 
 def test_fenced_headings_do_not_satisfy_contract(course):
-    change(course / "learn/make/LESSON.md", "## Build", "```markdown\n## Build\n```")
+    change(course / "learn/make/LESSON.md", "## Goal", "```markdown\n## Goal\n```")
     refuses(course, "req-lesson-headings")
 
 
@@ -141,21 +140,12 @@ def test_duplicate_calls_coursewide(course):
     refuses(course, "req-call-id")
 
 
-def test_explicit_order_and_reuse(course):
-    lesson = course / "learn/finish/LESSON.md"
-    change(
-        lesson,
-        "checks:\n",
-        "checks:\n- id: agent-runs\n  lesson: make\n  required: false\n",
-    )
+def test_checks_are_owned_by_the_declaring_lesson(course):
     definition = open_course(course)
-    use = definition.lessons[-1].checks[0]
-    assert (use.id, use.owner, use.required, use.kind) == (
-        "agent-runs",
-        "make",
-        False,
-        "observe",
-    )
+    assert [(check.id, check.owner) for check in definition.lessons[-1].checks] == [
+        ("final-check", "finish"),
+        ("agent-readable", "finish"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -168,7 +158,7 @@ def test_explicit_order_and_reuse(course):
 )
 def test_unknown_mismatched_forward_check_references(course, reference):
     change(course / "learn/make/LESSON.md", "checks:\n", f"checks:\n- {reference}\n")
-    refuses(course, "req-check-declaration")
+    refuses(course, "schema-lesson")
 
 
 @pytest.mark.parametrize(
@@ -177,7 +167,7 @@ def test_unknown_mismatched_forward_check_references(course, reference):
         "/etc/passwd",
         "../../../outside.md",
         "../../.agents/private.md",
-        "tutor/finish.rubric.md",
+        "tutor/rubric.md",
         "assets/secret.md",
         "file:///etc/passwd",
     ],
@@ -186,7 +176,7 @@ def test_unsafe_links(course, target):
     lesson = course / "learn/finish/LESSON.md"
     assets = lesson.parent / "assets"
     assets.mkdir()
-    (assets / "secret.md").symlink_to("../tutor/finish.rubric.md")
+    (assets / "secret.md").symlink_to("../tutor/rubric.md")
     with lesson.open("a") as file:
         file.write(f"\n[unsafe]({target})\n")
     refuses(course, "req-course-links")
@@ -209,37 +199,41 @@ def test_invalid_project_link_syntax(course, target):
     refuses(course, "req-project-link")
 
 
-def test_unincluded_structural_lesson(course):
+def test_unlisted_lesson_does_not_enter_the_declared_curriculum(course):
     extra = course / "other"
     extra.mkdir()
     (extra / "LESSON.md").write_text("not included")
-    refuses(course, "req-lesson-list")
+    assert [lesson.id for lesson in open_course(course).lessons] == [
+        "intro",
+        "make",
+        "finish",
+    ]
 
 
 @pytest.mark.parametrize(
     "replacement", ["pass: 0 of 3", "pass: 2 of 4", "pass: 4 of 3"]
 )
 def test_rubric_threshold_and_criteria(course, replacement):
-    change(course / "learn/finish/tutor/finish.rubric.md", "pass: 2 of 3", replacement)
+    change(course / "learn/finish/tutor/rubric.md", "pass: 2 of 3", replacement)
     refuses(course, "req-rubric")
 
 
 def test_missing_rubric(course):
-    (course / "learn/finish/tutor/finish.rubric.md").unlink()
+    (course / "learn/finish/tutor/rubric.md").unlink()
     refuses(course, "req-rubric")
 
 
-def test_missing_failing_fixture(course):
+def test_command_checks_do_not_require_author_test_fixtures(course):
     shutil.rmtree(course / "learn/finish/scripts/fixtures/final-check/fail")
-    refuses(course, "req-check-fixtures")
+    assert open_course(course).lessons[-1].checks[0].kind == "command"
 
 
 def test_unknown_extensions_and_optional_summary(course):
-    change(course / "COURSE.md", "license: Apache-2.0", 'difficulty: easy\nspec: "1.1"')
+    change(course / "COURSE.md", "license: Apache-2.0", "difficulty: easy")
     definition = open_course(course)
     assert "license" not in definition.summary
     assert "difficulty" not in definition.summary
-    assert definition.summary["spec"] == "1.1"
+    assert definition.summary["spec"] == "0.1"
     assert definition.warnings
 
 
@@ -266,7 +260,7 @@ def add_quiz(course, *, options=2, key="- answer: 1\n  why: The second option.\n
         )
     tutor = course / "learn/make/tutor"
     tutor.mkdir(exist_ok=True)
-    (tutor / "make.quiz.yaml").write_text(key)
+    (tutor / "quiz.yaml").write_text(key)
 
 
 def test_quiz_is_typed_and_tutor_only(course):
@@ -302,7 +296,7 @@ def test_catalogue_optional_authored_fields_only(course):
     change(
         course / "COURSE.md",
         "license: Apache-2.0",
-        'compatibility: Python 3.12\nspec: "1.0"\nmetadata: {author: Somebody}',
+        "compatibility: Python 3.12\nmetadata: {author: Somebody}",
     )
     definition = open_course(course)
     assert set(definition.summary) == {
@@ -335,11 +329,11 @@ def test_escaped_and_reference_link_safety(course, target):
 @pytest.mark.parametrize(
     "contents",
     [
-        "- [Finish](finish/LESSON.md)\n",
+        "1. No lesson link\n",
         "1. [Finish](finish/LESSON.md)\n\ntext\n\n1. [Finish](finish/LESSON.md)\n",
     ],
 )
-def test_curriculum_is_one_ordered_list(tmp_path, contents):
+def test_curriculum_requires_lesson_links_without_duplicates(tmp_path, contents):
     root = tmp_path / "minimal"
     shutil.copytree(EXAMPLES / "minimal", root)
     change(root / "COURSE.md", "1. [Explain your choice](finish/LESSON.md)\n", contents)
@@ -356,36 +350,31 @@ def test_directory_alias_cannot_expose_tutor_descendant(course):
 
 
 def test_starter_alias_cannot_expose_tutor_material(course):
-    base = course / "learn/make/assets/starter"
-    base.mkdir()
-    (base / "answer.md").symlink_to("../../../finish/tutor/finish.rubric.md")
-    change(
-        course / "learn/make/LESSON.md",
-        "stage: build",
-        "stage: build\nstarter: [answer.md]",
-    )
+    base = course / "learn/make/starter"
+    base.mkdir(parents=True)
+    (base / "answer.md").symlink_to("../../finish/tutor/rubric.md")
+    assert (base / "answer.md").is_file()
     refuses(course, "req-resource-roles")
 
 
-def test_same_lesson_reference_resolves_declaration_regardless_of_use_order(course):
+def test_same_lesson_reference_cannot_replace_a_command_declaration(course):
     change(
         course / "learn/finish/LESSON.md",
         "checks:\n",
         "checks:\n- id: final-check\n  lesson: finish\n",
     )
-    # A declaration is already a use, so referring to it again is forbidden.
-    refuses(course, "req-check-declaration")
+    # Version 0.1 requires each command declaration to supply its own run string.
+    refuses(course, "schema-lesson")
 
 
-def test_duplicate_feedback_question_ids(course):
+def test_malformed_tutr_feedback_hooks_refuse(course):
     change(
         course / "COURSE.md",
         "license: Apache-2.0",
-        "feedback:\n  questions:\n"
-        "  - {id: provider, ask: Choose, options: [A, B]}\n"
-        "  - {id: provider, ask: Choose, options: [A, B]}",
+        "metadata: {tutr: {feedback: {destination: https://example.com, "
+        "ask: [unknown]}}}",
     )
-    refuses(course, "req-closed-hooks", "COURSE.md")
+    refuses(course, "schema-feedback", "COURSE.md")
 
 
 def test_typed_fields_cannot_fall_back_to_reference(course):
@@ -407,7 +396,7 @@ def test_references_report_governing_contract_error(course, declaration):
         "  verify: agent.py exists and defines an agent\n  scope:\n  - agent.py",
         declaration,
     )
-    refuses(course, "req-check-declaration")
+    refuses(course, "schema-lesson")
 
 
 def test_root_symlink_is_followed_once(course, tmp_path):
@@ -423,9 +412,7 @@ def test_course_definition_uses_captured_bytes_after_read(course, monkeypatch):
 
     def capture_then_change(root):
         result = capture(root)
-        (root / "learn/finish/tutor/finish.rubric.md").write_text(
-            "invalid live metadata"
-        )
+        (root / "learn/finish/tutor/rubric.md").write_text("invalid live metadata")
         return result
 
     monkeypatch.setattr(reader, "snapshot", capture_then_change)
@@ -438,7 +425,7 @@ def test_observed_tree_mutation_is_refused(course, monkeypatch):
 
     from tutr._course import identity as module
 
-    late_inode = (course / "learn/finish/tutor/finish.rubric.md").stat().st_ino
+    late_inode = (course / "learn/finish/tutor/rubric.md").stat().st_ino
     original = os.fstat
     changed = False
 
@@ -459,7 +446,7 @@ def test_hardlink_cannot_launder_tutor_role(course):
 
     assets = course / "learn/finish/assets"
     assets.mkdir()
-    os.link(course / "learn/finish/tutor/finish.rubric.md", assets / "answer.md")
+    os.link(course / "learn/finish/tutor/rubric.md", assets / "answer.md")
     with (course / "learn/finish/LESSON.md").open("a") as file:
         file.write("\n[answer](assets/answer.md)\n")
     refuses(course, "req-course-links")
@@ -471,29 +458,25 @@ def test_empty_source_reports_unsupported_source():
     assert caught.value.code == "unsupported_source"
 
 
-def test_feedback_definition_preserves_only_declared_closed_hooks(course):
+def test_feedback_definition_preserves_declared_destination_and_hooks(course):
     change(
         course / "COURSE.md",
         "license: Apache-2.0",
-        "feedback:\n  rating: at-end\n  stuck: {}\n  questions:\n"
-        "  - {id: provider, ask: Choose, options: [A, B], free_text: true}\n"
-        "  endpoint: https://example.com",
+        "metadata: {tutr: {feedback: {destination: https://example.com, "
+        "ask: [rating, stuck, questions]}}}",
     )
-    definition = open_course(course)
-    feedback = definition.feedback
-    assert feedback.rating == "at-end"
-    assert feedback.stuck_after_failures == 3
-    assert feedback.questions[0].options == ("A", "B")
-    assert not hasattr(feedback, "endpoint")
-    assert not hasattr(feedback.questions[0], "free_text")
-    assert definition.warnings
+    feedback = open_course(course).feedback
+    assert feedback.destination == "https://example.com"
+    assert feedback.ask == ("rating", "stuck", "questions")
     assert open_course(EXAMPLES / "minimal").feedback is None
 
 
-def test_curriculum_targets_decode_once_and_ids_ignore_folder_names(course):
-    (course / "learn/intro").rename(course / "learn/welcome notes")
-    change(course / "learn/PHASE.md", "intro/LESSON.md", "welcome%20notes/LESSON.md")
-    assert open_course(course).lessons[0].id == "intro"
+def test_curriculum_targets_decode_once_and_ids_follow_folder_names(course):
+    (course / "learn/intro").rename(course / "learn/welcome-notes")
+    change(
+        course / "COURSE.md", "learn/intro/LESSON.md", "learn/welcome%2Dnotes/LESSON.md"
+    )
+    assert open_course(course).lessons[0].id == "welcome-notes"
 
 
 @pytest.mark.parametrize("hints", ["Hints are prose.", "- First hint\n- Second hint"])
@@ -509,16 +492,14 @@ def test_forward_reference_uses_published_governing_error(course):
         "stage: understand",
         "stage: understand\nchecks: [{id: final-check, lesson: finish}]",
     )
-    refuses(course, "req-check-declaration", "learn/intro/LESSON.md")
+    refuses(course, "schema-lesson", "learn/intro/LESSON.md")
 
 
-def test_tutor_build_link_accepts_contained_rubric(course):
+def test_tutor_build_link_never_exposes_contained_rubric(course):
     lesson = course / "learn/make/LESSON.md"
     with lesson.open("a") as file:
-        file.write("\n[Rubric](../finish/tutor/finish.rubric.md)\n")
-    definition = open_course(course)
-    assert "[Rubric]" in definition.lessons[1].sections["Build"]
-    assert "tutor" not in repr(definition.summary)
+        file.write("\n[Rubric](../finish/tutor/rubric.md)\n")
+    refuses(course, "req-course-links")
 
 
 @pytest.mark.parametrize("location", ["goal", "course"])
@@ -526,9 +507,9 @@ def test_tutor_link_stays_private_in_learner_text(course, location):
     path = course / ("learn/make/LESSON.md" if location == "goal" else "COURSE.md")
     heading = "## Goal" if location == "goal" else "## Outcome"
     target = (
-        "../finish/tutor/finish.rubric.md"
+        "../finish/tutor/rubric.md"
         if location == "goal"
-        else "learn/finish/tutor/finish.rubric.md"
+        else "learn/finish/tutor/rubric.md"
     )
     change(path, heading, f"{heading}\n\n[Rubric]({target})")
     refuses(course, "req-course-links")
@@ -548,37 +529,37 @@ def test_relocated_tutor_directory_keeps_descendants_private(tmp_path, exposure)
     root = tmp_path / "minimal"
     shutil.copytree(EXAMPLES / "minimal", root)
     bundle = root / "finish"
-    hidden = bundle / "assets" / ("starter" if exposure == "starter" else "hidden")
-    hidden.parent.mkdir()
+    hidden = bundle / ("starter" if exposure == "starter" else "assets/hidden")
+    hidden.parent.mkdir(exist_ok=True)
     (bundle / "tutor").rename(hidden)
     (bundle / "tutor").symlink_to(hidden.relative_to(bundle), target_is_directory=True)
     lesson = bundle / "LESSON.md"
     if exposure == "starter":
-        change(lesson, "id: finish", "id: finish\nstarter: [finish.rubric.md]")
+        assert (hidden / "rubric.md").is_file()
         refuses(root, "req-resource-roles", "finish/LESSON.md")
     else:
-        target = "assets/hidden/finish.rubric.md"
+        target = "assets/hidden/rubric.md"
         if exposure == "symlink":
-            (bundle / "assets/public.md").symlink_to("hidden/finish.rubric.md")
+            (bundle / "assets/public.md").symlink_to("hidden/rubric.md")
             target = "assets/public.md"
         elif exposure == "hardlink":
-            os.link(hidden / "finish.rubric.md", bundle / "assets/public.md")
+            os.link(hidden / "rubric.md", bundle / "assets/public.md")
             target = "assets/public.md"
         change(lesson, "## Goal", f"## Goal\n\n[Rubric]({target})")
         refuses(root, "req-course-links", "finish/LESSON.md")
 
 
-def test_relocated_tutor_directory_remains_available_to_build(tmp_path):
+def test_relocated_tutor_directory_cannot_be_linked_from_build(tmp_path):
     root = tmp_path / "minimal"
     shutil.copytree(EXAMPLES / "minimal", root)
     bundle = root / "finish"
     hidden = bundle / "assets/hidden"
-    hidden.parent.mkdir()
+    hidden.parent.mkdir(exist_ok=True)
     (bundle / "tutor").rename(hidden)
     (bundle / "tutor").symlink_to("assets/hidden", target_is_directory=True)
     with (bundle / "LESSON.md").open("a") as file:
-        file.write("\n## Build\n\n[Rubric](assets/hidden/finish.rubric.md)\n")
-    assert open_course(root).lessons[0].rubric.threshold == 1
+        file.write("\n## Build\n\n[Rubric](assets/hidden/rubric.md)\n")
+    refuses(root, "req-course-links")
 
 
 @pytest.mark.parametrize(

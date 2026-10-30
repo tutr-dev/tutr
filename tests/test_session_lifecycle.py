@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tutr.course import HOST_ATTESTED_RC1, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 from tutr.host import (
     CallReport,
     CheckReport,
@@ -33,9 +33,7 @@ from tutr.session import (
     Start,
 )
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/quickstart"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/quickstart"
 PRIVATE_REPLY = "learner-private-answer-681741"
 PRIVATE_ATTEMPT = "learner-private-explanation-927064"
 HINTS = ("First bounded hint.", "Second bounded hint.")
@@ -170,37 +168,37 @@ def setup(tmp_path, request):
     )
     tutor = source / "learn/make/tutor"
     tutor.mkdir()
-    (tutor / "make.quiz.yaml").write_text(
+    (tutor / "quiz.yaml").write_text(
         f"- answer: 1\n  why: {json.dumps(WHY)}\n"
         "- answer: 0\n  why: Protect useful behaviour.\n"
     )
     finish = source / "learn/finish/LESSON.md"
     finish.write_text(
         finish.read_text().replace(
-            "id: finish\n",
-            "- id: agent-readable-ok\n  text: Names are readable\n"
-            "  by: agent-readable\nid: finish\n",
+            "  by: explain-back\n",
+            "  by: explain-back\n- id: agent-readable-ok\n  text: Names are readable\n"
+            "  by: agent-readable\n",
         )
     )
     if getattr(request, "param", None) == "assessed-intro":
         intro = source / "learn/intro/LESSON.md"
         intro.write_text(
             intro.read_text().replace(
-                "id: intro\n",
-                "objectives:\n- id: intro-explained\n"
-                "  text: Explain a tool\n  by: explain-back\nid: intro\n",
+                "stage: understand\n",
+                "stage: understand\nobjectives:\n- id: intro-explained\n"
+                "  text: Explain a tool\n  by: explain-back\n",
             )
             + "\n## Explain back\n\nAsk the learner to explain their tool choice.\n"
         )
         intro_tutor = source / "learn/intro/tutor"
         intro_tutor.mkdir()
         shutil.copyfile(
-            source / "learn/finish/tutor/finish.rubric.md",
-            intro_tutor / "intro.rubric.md",
+            source / "learn/finish/tutor/rubric.md",
+            intro_tutor / "rubric.md",
         )
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
     host = ReportingHost()
     session = Session.open(workspace, "quickstart", host.services())
     return workspace, host, Journey(session)
@@ -685,7 +683,7 @@ def test_understand_lesson_can_settle_its_local_assessment_without_checks(setup)
     assert passed.progress.passed == ("intro",)
     assert objectives(passed) == ("intro-explained",)
     assert not host.checks
-    assert host.judgements[-1].rubric.path.endswith("intro.rubric.md")
+    assert host.judgements[-1].rubric.path.endswith("rubric.md")
     assert_private_absent(workspace, PRIVATE_REPLY, PRIVATE_ATTEMPT)
 
 

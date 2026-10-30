@@ -1,7 +1,7 @@
 # Teaching through the SDK
 
 The session SDK applies teaching actions to one installed course and resumes its durable history.
-It supports the explicit `HOST_ATTESTED_RC1` context.
+It supports the explicit `HOST_ATTESTED_01` context.
 The host supplies learner attribution and evidence reports; their honesty is assumed.
 
 ## Open an installed course
@@ -11,13 +11,13 @@ From a checkout containing the example course:
 ```python
 from pathlib import Path
 
-from tutr.course import HOST_ATTESTED_RC1, install_course
+from tutr.course import HOST_ATTESTED_01, install_course
 from tutr.session import Session, Start
 
 workspace = Path("learning")
 workspace.mkdir(exist_ok=True)
 installed = install_course(
-    Path("examples/minimal"), workspace=workspace, context=HOST_ATTESTED_RC1,
+    Path("examples/minimal"), workspace=workspace, context=HOST_ATTESTED_01,
 )
 session = Session.open(workspace, installed.course.summary["name"])
 view = session.view()
@@ -52,8 +52,8 @@ Wait for a real learner reply before confirming readiness.
 Permission approval, silence and tutor decisions cannot stand in for that reply.
 A binding prevents stale or inconsistent operation reuse; it does not authenticate a human.
 The optional protected profile requires stronger authority that this implementation does not provide.
-Stable courses retain their original interpretation through the reader and installation APIs.
-They are not silently relabelled as host-attested RC1 sessions.
+Earlier course formats are refused by the reader and installation APIs.
+Their development records are not reinterpreted as 0.1 sessions.
 
 The [command adapter](commands.md) invokes supplied native permission and execution services.
 Bounded project observation and model-judge adapters follow separately.

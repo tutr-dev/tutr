@@ -69,14 +69,22 @@ def check_installed(consumer):
     current = consumer.directory / "current" / "minimal"
     if not current.exists():
         shutil.copytree(
-            Path(__file__).parent
-            / "fixtures/contracts/host-attested-rc1/examples/minimal",
+            Path(__file__).parent / "fixtures/tutr/minimal",
             current,
         )
-    fixture = Path(__file__).parent / "fixtures/contracts/examples/minimal"
+    fixture = Path(__file__).parent / "fixtures/contracts/0.1/examples/minimal"
     course = consumer.directory / "minimal"
     if not course.exists():
         shutil.copytree(fixture, course)
+    for label, relative in (
+        ("stable", "examples/minimal"),
+        ("rc1", "host-attested-rc1/examples/minimal"),
+    ):
+        obsolete = consumer.directory / "superseded" / label / "minimal"
+        if not obsolete.exists():
+            shutil.copytree(
+                Path(__file__).parent / "fixtures/contracts" / relative, obsolete
+            )
     result = consumer.run(
         consumer.python,
         "-I",
@@ -84,19 +92,20 @@ def check_installed(consumer):
         """
 from pathlib import Path
 import sys
-from tutr.course import (HOST_ATTESTED_RC1, ContractContext, CourseError,
+from tutr.course import (HOST_ATTESTED_01, ContractContext, CourseError,
                          open_course, install_course,
                          open_installed_course, prepare_project, prepare_lesson)
 course = open_course(Path('minimal'))
 assert dict(course.summary) == {
-    'name': 'minimal', 'description': 'Explain one everyday choice.',
-    'version': '1.0.0', 'license': 'Apache-2.0',
+    'name': 'minimal',
+    'description': 'Explain one everyday choice. The smallest complete course.',
+    'spec': '0.1',
 }
 assert course.lessons[0].id == 'finish'
-assert course.lessons[0].rubric.threshold == 1
-assert course.identity == (
-    'sha256:11801ff6833577c3906701746065820f0f51064a49a5db949a5b9aef7cde420f'
-)
+assert course.lessons[0].rubric.threshold == 2
+assert course.identity.startswith('sha256:')
+assert len(course.identity) == 71
+assert 'version' not in course.summary
 try:
     open_course('gh:example/remote')
 except CourseError as error:
@@ -104,31 +113,34 @@ except CourseError as error:
 else:
     raise AssertionError('remote fetch unexpectedly accepted')
 assert not Path('minimal/.agents').exists()
+for label in ('stable', 'rc1'):
+    try:
+        open_course(Path('superseded') / label / 'minimal')
+    except CourseError as error:
+        assert error.code == 'invalid_course'
+        assert [finding.code for finding in error.findings] == ['unsupported-spec']
+    else:
+        raise AssertionError('superseded contract unexpectedly accepted')
 workspace = Path('installed-workspace')
 workspace.mkdir(exist_ok=True)
 installed = install_course(Path('minimal'), workspace=workspace)
 assert installed.course.identity == course.identity
 assert open_installed_course('minimal', workspace=workspace) == installed
-project = prepare_project(installed)
+project = prepare_project(installed, choice='own')
 assert project.kind == 'own'
 assert prepare_lesson(installed, project, 'finish') == ()
 assert Path('minimal/COURSE.md').is_file()
-context = HOST_ATTESTED_RC1
+context = HOST_ATTESTED_01
 current = open_course(Path('current/minimal'), context=context)
 assert current.context.profile == 'host-attested'
-try:
-    open_course(Path('current/minimal'))
-except CourseError as error:
-    assert error.code == 'invalid_context'
-else:
-    raise AssertionError('ambiguous RC1 label accepted')
+assert open_course(Path('current/minimal')).context == context
 current_workspace = Path('current-workspace')
 current_workspace.mkdir(exist_ok=True)
 retained = install_course(
     Path('current/minimal'), workspace=current_workspace, context=context)
 assert open_installed_course('minimal', workspace=current_workspace) == retained
 assert retained.course.context == context
-assert prepare_project(retained).kind == 'own'
+assert prepare_project(retained, choice='own').kind == 'own'
 from filelock import UnixFileLock
 from tutr._storage import CourseStore
 assert UnixFileLock.__module__ == 'filelock._unix'
@@ -143,7 +155,7 @@ assert CourseStore.open(current_workspace, 'minimal').read().record == lesson.re
 assert store.start(expected_revision=0, request_key='start').event == started.event
 
 try:
-    protected = ContractContext('1.0.0-rc.1', 'host-attested-rc1', 'protected')
+    protected = ContractContext('0.1', '0.1', 'protected')
     install_course(Path('current/minimal'), workspace=current_workspace,
                    context=protected)
 except CourseError as error:
@@ -186,8 +198,7 @@ def test_installed_command_dispatch(consumers):
         consumer = consumers(kind, "installed command mismatch")
         course = consumer.directory / "commands/quickstart"
         shutil.copytree(
-            Path(__file__).parent
-            / "fixtures/contracts/host-attested-rc1/examples/quickstart",
+            Path(__file__).parent / "fixtures/tutr/quickstart",
             course,
         )
         result = consumer.run(
@@ -196,7 +207,7 @@ def test_installed_command_dispatch(consumers):
             "-c",
             """
 from pathlib import Path
-from tutr.course import HOST_ATTESTED_RC1, install_course
+from tutr.course import HOST_ATTESTED_01, install_course
 from tutr.host import (HostServices, CommandCapabilities, CommandGrant,
                        CommandResult, GateReport)
 from tutr.session import Session, RunCheck
@@ -204,7 +215,7 @@ from tutr._storage import CourseStore
 workspace = Path('command-workspace')
 workspace.mkdir()
 installed = install_course(Path('commands/quickstart'), workspace=workspace,
-                           context=HOST_ATTESTED_RC1)
+                           context=HOST_ATTESTED_01)
 store = CourseStore.open(workspace, 'quickstart')
 store.start(expected_revision=0, request_key='start')
 for revision, event in enumerate([
@@ -219,8 +230,13 @@ class Host:
     def confirm_gate(self, request):
         return GateReport(request.binding, 'learner')
     def authorize_command(self, request):
-        assert request.argv == ('python', str(installed.snapshot /
-            'learn/finish/scripts/final_check.py'))
+        assert request.argv == ()
+        assert request.run == 'python "$AGENT_LESSON_DIR/scripts/final_check.py"'
+        assert dict(request.env) == {
+            'AGENT_COURSE_DIR': str(installed.snapshot),
+            'AGENT_COURSE_PROJECT': str(workspace.resolve()),
+            'AGENT_LESSON_DIR': str(installed.snapshot / 'learn/finish'),
+        }
         assert request.cwd == str(workspace.resolve())
         assert request.timeout == 30 and request.network is False
         return CommandGrant(request, True)

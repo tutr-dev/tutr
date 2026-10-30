@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/agentcourses/agentcourses",
+  "commit": "f61ac6b037b2e9537986aef12763184c3776f4c1",
+  "tree": "816d163e75de61c486aed881f5ba8235ecd76044",
+  "specification_sha256": "2e650529d962ee67fe206b682f08839e2ca465e83a671297f26e2177840f8ee8",
+  "sha256": {
+    "schemas/course.schema.json": "c514cf9e2e83a6bb1e1843c5b12c3ae8a664c9b78a9cc8ff2061373a4cd0020d",
+    "schemas/lesson.schema.json": "8e0b00c27041091f9f3aed97134c0f7da320a333319962e6a4efd7c6a5554048",
+    "schemas/progress.schema.json": "81e3a68f75ad7e2fcb6bcc914778713247ae5e7561a9cda6ad6082632a6a3ec3",
+    "schemas/quiz.schema.json": "9adb7da5995085df8494de256d07346060a4566cee51d06fc4d3160bf834875e",
+    "schemas/rubric.schema.json": "86d5ae75aaa7505e285155cae498586f5c8099d425557ced5b2385383779a843"
+  }
+}

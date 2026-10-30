@@ -38,7 +38,6 @@ from tutr._engine.views import current_lesson, legal, render, steps, terminal
 from tutr._storage import CourseStore
 from tutr._storage.models import Admission, StoredView, refuse
 from tutr.course import (
-    HOST_ATTESTED_RC1,
     CheckDefinition,
     CourseError,
     Finding,
@@ -291,10 +290,6 @@ class Session:
         )
         default = "." if action.choice == "own" else self._store.name
         destination = action.destination if action.destination is not None else default
-        if project["kind"] == "git":
-            _, _, folder = action.choice.partition("#")
-            if folder:
-                destination += "/" + folder
         try:
             effective = destination_path(
                 self._installed, destination, "req-project-source"
@@ -399,7 +394,7 @@ class Session:
         return self._evidence(action, lesson, stored, key)
 
     def _require_profile(self) -> None:
-        if self._installed.course.context != HOST_ATTESTED_RC1:
+        if self._installed.course.context.profile != "host-attested":
             refuse(
                 "unsupported_capability",
                 "No protected authority is configured. "

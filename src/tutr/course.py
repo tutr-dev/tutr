@@ -12,7 +12,8 @@ from typing import Literal
 
 __all__ = [
     "ContractContext",
-    "HOST_ATTESTED_RC1",
+    "HOST_ATTESTED_01",
+    "PhaseDefinition",
     "CallDefinition",
     "CheckDefinition",
     "CourseDefinition",
@@ -64,7 +65,7 @@ class ContractContext:
     profile: Literal["host-attested", "protected"] = "host-attested"
 
 
-HOST_ATTESTED_RC1 = ContractContext("1.0.0-rc.1", "host-attested-rc1")
+HOST_ATTESTED_01 = ContractContext("0.1", "0.1", "host-attested")
 
 
 @dataclass(frozen=True)
@@ -88,10 +89,8 @@ class CheckDefinition:
     owner: str
     kind: Literal["command", "observe"]
     required: bool
-    verify: str = field(repr=False)
+    verify: str | None = field(repr=False)
     run: str | None = field(default=None, repr=False)
-    script: str | None = None
-    interpreter: str | None = None
     timeout: int = 60
     network: bool = False
     scope: tuple[str, ...] = ()
@@ -119,7 +118,7 @@ class QuizQuestion:
 class LessonDefinition:
     id: str
     title: str
-    stage: Literal["understand", "practise", "build", "demonstrate"]
+    stage: Literal["understand", "practise", "build", "demonstrate"] | None
     path: str
     sections: Mapping[str, str] = field(repr=False)
     body: str = field(repr=False)
@@ -143,11 +142,23 @@ class FeedbackQuestion:
 
 @dataclass(frozen=True)
 class FeedbackDefinition:
-    """Validated declarations only; consent and transmission are separate work."""
+    """Closed hooks offered only after destination-specific learner consent."""
 
-    rating: Literal["per-lesson", "at-end"] | None
-    stuck_after_failures: int | None
-    questions: tuple[FeedbackQuestion, ...] = field(repr=False)
+    destination: str
+    ask: tuple[Literal["rating", "stuck", "questions"], ...]
+
+
+@dataclass(frozen=True)
+class PhaseDefinition:
+    """A teaching-order group named by a heading in the course lesson list."""
+
+    title: str
+    lessons: tuple[str, ...]
+
+
+type JsonValue = (
+    str | int | float | bool | None | tuple[JsonValue, ...] | Mapping[str, JsonValue]
+)
 
 
 @dataclass(frozen=True)
@@ -166,12 +177,11 @@ class CourseDefinition:
     sections: Mapping[str, str] = field(repr=False)
     body: str = field(repr=False)
     project: tuple[str, ...] = field(repr=False)
-    metadata: Mapping[str, str] = field(repr=False)
+    metadata: Mapping[str, JsonValue] = field(repr=False)
     feedback: FeedbackDefinition | None = field(repr=False)
     warnings: tuple[Finding, ...]
-    context: ContractContext = field(
-        default=ContractContext("1.0.0", None, "protected"), kw_only=True
-    )
+    context: ContractContext = field(default=HOST_ATTESTED_01, kw_only=True)
+    phases: tuple[PhaseDefinition, ...] = field(default=(), kw_only=True)
 
 
 def open_course(
@@ -257,7 +267,7 @@ def prepare_lesson(
     project: PreparedProject,
     lesson_id: str,
 ) -> tuple[str, ...]:
-    """Copy only a lesson's listed additions after preflighting every target."""
+    """Copy a lesson's complete starter inventory after preflighting every target."""
     from tutr._course.prepare import lesson
 
     return lesson(installed, project, lesson_id)

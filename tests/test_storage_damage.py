@@ -6,17 +6,15 @@ from pathlib import Path
 import pytest
 
 from tutr._storage import CourseStore
-from tutr.course import HOST_ATTESTED_RC1, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/quickstart"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/quickstart"
 
 
 def history(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    installed = install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_RC1)
+    installed = install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_01)
     store = CourseStore.open(workspace, "quickstart")
     store.start(expected_revision=0, request_key="start")
     store.append(
@@ -40,7 +38,7 @@ def history(tmp_path):
         "version": "1.0.0",
         "snapshot": installed.course.identity,
         "profile": "host-attested",
-        "contract_revision": "host-attested-rc1",
+        "contract_revision": "0.1",
         "generation": 1,
         "history": [],
         "project": None,
@@ -179,7 +177,7 @@ def test_deleting_committed_line_still_refuses_authoritative_resume(tmp_path, de
 def test_corrupting_the_only_complete_start_line_rebuilds_the_initial_record(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_01)
     store = CourseStore.open(workspace, "quickstart")
     store.start(expected_revision=0, request_key="original-start")
     directory = workspace / ".agents/records/quickstart"

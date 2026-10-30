@@ -17,7 +17,7 @@ from test_session_lifecycle import (
     setup as setup,
 )
 
-from tutr.course import HOST_ATTESTED_RC1, CourseError
+from tutr.course import HOST_ATTESTED_01, CourseError
 from tutr.host import CallReport, GateReport
 from tutr.session import (
     Advance,
@@ -359,7 +359,7 @@ def upgraded_course(workspace, revision):
     lesson.write_text(lesson.read_text().replace(HINTS[0], "Changed current hint."))
     CourseStore.open(workspace, "quickstart").upgrade(
         source,
-        context=HOST_ATTESTED_RC1,
+        context=HOST_ATTESTED_01,
         expected_revision=revision,
         request_key="controlled-upgrade",
     )

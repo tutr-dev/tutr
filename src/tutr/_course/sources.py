@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStu
 
 from tutr._course.identity import Entry, snapshot
 from tutr._course.parse import SCHEMAS
+from tutr._schemas import SCHEMAS as INTERNAL_SCHEMAS
 from tutr.course import CourseError, Finding
 
 
@@ -29,10 +30,16 @@ def error(code: str, finding: str, message: str, path: str = "<source>") -> Neve
     raise CourseError(code, Finding(finding, path, message)) from None
 
 
-def git_reference(source: str) -> tuple[str, str, str]:
-    schema = SCHEMAS["course"]["$defs"]["source"]
+def git_reference(source: str, *, project: bool = False) -> tuple[str, str, str]:
+    schema = (
+        SCHEMAS["course"]["$defs"]["projectOption"]
+        if project
+        else INTERNAL_SCHEMAS["common"]["$defs"]["source"]
+    )
     validator: Any = Draft202012Validator(schema)
-    if not validator.is_valid(source):
+    if not validator.is_valid(source) or (
+        project and not source.startswith("git+https://")
+    ):
         error(
             "invalid_source",
             "req-source-reference",
@@ -178,7 +185,7 @@ def checkout_metadata(root: Path, url: str, commit: str) -> dict[str, bytes]:
 
 
 def fetch_git(source: str, *, project: bool = False) -> ResolvedSource:
-    url, selector, folder = git_reference(source)
+    url, selector, folder = git_reference(source, project=project)
     with TemporaryDirectory(prefix="tutr-git-") as temporary:
         root = Path(temporary)
         commit = pinned_commit(url, selector, root)
@@ -214,7 +221,7 @@ def fetch_git(source: str, *, project: bool = False) -> ResolvedSource:
 def resolve(source: str | os.PathLike[str]) -> ResolvedSource:
     raw = os.fspath(source)
     if isinstance(source, str) and raw.startswith("./"):
-        schema = SCHEMAS["course"]["properties"]["project"]["oneOf"][0]["anyOf"][2]
+        schema = SCHEMAS["course"]["$defs"]["projectOption"]["anyOf"][1]
         validator: Any = Draft202012Validator(schema)
         if not validator.is_valid(raw):
             error(

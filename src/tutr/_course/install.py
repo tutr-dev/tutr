@@ -9,18 +9,17 @@ from tempfile import TemporaryDirectory
 from typing import Any, cast
 
 from filelock import Timeout, UnixFileLock
-from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStubs]
+from jsonschema import ValidationError  # type: ignore[reportMissingTypeStubs]
 
 from tutr._course.context import (
-    STABLE,
     installation_context,
     retained_interpretation,
     supported,
 )
 from tutr._course.identity import Entry, identity, snapshot
-from tutr._course.parse import REGISTRY, SCHEMA_SETS
 from tutr._course.reader import read_entries
 from tutr._course.sources import ResolvedSource, error, resolve
+from tutr._schemas import validate_lock
 from tutr.course import ContractContext, CourseDefinition, CourseError, InstalledCourse
 
 # Installation facts are separate from authored bytes and published records.
@@ -109,19 +108,10 @@ def read_lock(root: Path) -> dict[str, Any]:
     if not path.exists():
         return {"spec": "1.0", "courses": []}
     lock = json_object(path)
-    schema = SCHEMA_SETS["1.0.0"]["lock"]
-    validator: Any = Draft202012Validator(schema, registry=REGISTRY)
-    if next(validator.iter_errors(lock), None) is not None:
+    try:
+        validate_lock(lock)
+    except ValidationError:
         error("recovery_required", "req-course-lock", "The course lock is malformed.")
-    for entry in lock["courses"]:
-        if any(key in entry for key in ("candidate", "profile", "contract_revision")):
-            validator = Draft202012Validator(
-                SCHEMA_SETS["1.0.0-rc.1"]["lock"], registry=REGISTRY
-            )
-            if next(validator.iter_errors({"spec": "1.0", "courses": [entry]}), None):
-                error(
-                    "recovery_required", "req-course-lock", "Unsupported lock context."
-                )
     names = [entry["name"] for entry in lock["courses"]]
     if names != sorted(set(names)):
         error(
@@ -198,21 +188,9 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
     except CourseError:
         context = {}
     selected = retained_interpretation(context)
-    if (
-        selected is None
-        or (
-            selected != STABLE
-            and any(
-                entry.get(key) != context.get(key)
-                for key in ("candidate", "profile", "contract_revision")
-            )
-        )
-        or (
-            selected == STABLE
-            and any(
-                key in entry for key in ("candidate", "profile", "contract_revision")
-            )
-        )
+    if selected is None or any(
+        entry.get(key) != context.get(key)
+        for key in ("candidate", "profile", "contract_revision")
     ):
         error(
             "recovery_required",
@@ -228,7 +206,7 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
             "Retained course bytes differ from the installed pin.",
         )
     course = read_entries(captured, entry["name"], context=selected)
-    if course.summary["version"] != entry["version"]:
+    if course.summary.get("version") != entry.get("version"):
         error(
             "pin_conflict",
             "req-course-pin",
@@ -290,16 +268,16 @@ def publish(
     name = course.summary["name"]
     entry: dict[str, Any] = dict(
         name=name,
-        version=course.summary["version"],
         source=source.source,
         identity=course.identity,
     )
-    if course.context != STABLE:
-        entry.update(
-            candidate=course.context.candidate,
-            profile=course.context.profile,
-            contract_revision=course.context.contract_revision,
-        )
+    if "version" in course.summary:
+        entry["version"] = course.summary["version"]
+    entry.update(
+        candidate=course.context.candidate,
+        profile=course.context.profile,
+        contract_revision=course.context.contract_revision,
+    )
     if source.commit is not None:
         entry["commit"] = source.commit
     # Check known conflicts before creating state or a lock file.
@@ -335,6 +313,17 @@ def publish(
                     "A selected profile cannot change without an explicit upgrade.",
                 )
             return installed
+        lock["courses"] = sorted(
+            [*lock["courses"], entry], key=lambda item: item["name"]
+        )
+        try:
+            validate_lock(lock)
+        except ValidationError:
+            error(
+                "recovery_required",
+                "req-course-lock",
+                "The prospective course lock is malformed.",
+            )
         retained, provenance = paths(root, name, course.identity)
         if retained.exists() or provenance.exists():
             error(
@@ -352,9 +341,6 @@ def publish(
             os.rename(staged, retained)
             sync_parents(retained, root)
         atomic_json(provenance, installation_context(course.context), root=root)
-        lock["courses"] = sorted(
-            [*lock["courses"], entry], key=lambda item: item["name"]
-        )
         atomic_json(safe_path(root, ".agents/courses.lock"), lock, root=root)
         return verify(root, entry)
 

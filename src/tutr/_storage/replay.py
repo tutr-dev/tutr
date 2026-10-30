@@ -88,7 +88,7 @@ class Replay:
         self.course = course
         self.record.update(
             course=course.summary["name"],
-            version=course.summary["version"],
+            version=course.summary.get("version"),
             snapshot=course.identity,
             profile=course.context.profile,
             contract_revision=course.context.contract_revision,
@@ -125,7 +125,8 @@ class Replay:
             return self._check(event, lesson, entry)
         elif kind == "explain-judged":
             if (
-                lesson.rubric is None
+                "Explain back" not in lesson.sections
+                or lesson.rubric is None
                 or self.record["position"] != {"lesson": name, "step": "explain-back"}
                 or event["of"] != len(lesson.rubric.criteria)
                 or not self._evidence_authorised(event)
@@ -291,7 +292,11 @@ def passes(lesson: LessonDefinition, entry: Mapping[str, Any]) -> bool:
         if check.required
     ):
         return False
-    return lesson.rubric is None or entry.get("explain", {}).get("passed") is True
+    return (
+        "Explain back" not in lesson.sections
+        or lesson.rubric is not None
+        and entry.get("explain", {}).get("passed") is True
+    )
 
 
 def project_matches(course: CourseDefinition, project: Mapping[str, Any]) -> bool:
