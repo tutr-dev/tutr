@@ -9,6 +9,7 @@ from collections.abc import Callable
 from os import PathLike
 from typing import Any, TypeVar
 
+from tutr._engine.checks import command_capabilities, command_request, execute_command
 from tutr._engine.help import help_result
 from tutr._engine.models import (
     Action,
@@ -38,6 +39,7 @@ from tutr._storage import CourseStore
 from tutr._storage.models import Admission, StoredView, refuse
 from tutr.course import (
     HOST_ATTESTED_RC1,
+    CheckDefinition,
     CourseError,
     Finding,
     InstalledCourse,
@@ -611,18 +613,32 @@ class Session:
     def _check(
         self, action: RunCheck, lesson: LessonDefinition, stored: StoredView, key: str
     ) -> StoredView:
+        check = next(
+            (item for item in lesson.checks if item.id == action.check_id), None
+        )
+        if check is None:
+            refuse("invalid_action", "The check is undeclared.")
+        native = (
+            self._host.commands is not None
+            or self._host.command_permissions is not None
+        )
+        if (check.kind != "command" or not native) and self._host.evidence is None:
+            refuse(
+                "unsupported_capability",
+                "Evidence reporting is unavailable; no command was run.",
+            )
+        self._gate(stored, "check")
+        if check.kind == "command" and (
+            self._host.commands is not None
+            or self._host.command_permissions is not None
+        ):
+            return self._command(check, lesson, stored, key)
         service = self._host.evidence
         if service is None:
             refuse(
                 "unsupported_capability",
                 "Evidence reporting is unavailable; no command was run.",
             )
-        check = next(
-            (item for item in lesson.checks if item.id == action.check_id), None
-        )
-        if check is None:
-            refuse("invalid_action", "The check is undeclared.")
-        self._gate(stored, "check")
         admission, binding = self._admit(stored, "check", lesson, check.id, key)
         report = self._invoke(
             lambda: service.report_check(CheckRequest(binding, check))
@@ -645,6 +661,38 @@ class Session:
                 "invalid_admission",
                 "The evidence report does not match this operation.",
             )
+        outcome: dict[str, Any] = {"result": report.result}
+        if report.evidence is not None:
+            outcome["evidence"] = report.evidence
+        return self._store.submit(admission, outcome, request_key=key)
+
+    def _command(
+        self,
+        check: "CheckDefinition",
+        lesson: LessonDefinition,
+        stored: StoredView,
+        key: str,
+    ) -> StoredView:
+        project = stored.record["project"]
+        if project is None:
+            refuse(
+                "invalid_action", "Choose an editable project before running a check."
+            )
+        controls = command_capabilities(self._host)
+        admission, binding = self._admit(stored, "check", lesson, check.id, key)
+        request = command_request(
+            self._installed, check, project["path"], binding, controls
+        )
+
+        def validate() -> None:
+            self._store.validate_admission(admission)
+            current = command_request(
+                self._installed, check, project["path"], binding, controls
+            )
+            if current != request:
+                refuse("invalid_admission", "The invocation changed after permission.")
+
+        report = execute_command(request, self._host, validate)
         outcome: dict[str, Any] = {"result": report.result}
         if report.evidence is not None:
             outcome["evidence"] = report.evidence

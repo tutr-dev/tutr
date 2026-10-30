@@ -1,6 +1,6 @@
 # Tutr
 
-Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders under an explicit contract context through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. The SDK now provides durable history and typed teaching sessions. Learner CLI commands and host qualification remain future work; this is not a stable Tutr release.
+Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders under an explicit contract context through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. The SDK now provides durable history, typed teaching sessions and permission-backed command checks. Learner CLI commands and host qualification remain future work; this is not a stable Tutr release.
 
 ## Install the foundation
 
@@ -153,7 +153,7 @@ Installation currently supports local POSIX filesystems on macOS and Linux; netw
 
 ## Teaching sessions
 
-Use the [session SDK guide](docs/sessions.md) for typed actions, host reporting services, learner gates, truthful progress and recovery. The engine uses the same retained courses and durable records. The shell has no teaching commands yet.
+Use the [session SDK guide](docs/sessions.md) for typed actions, host reporting services, learner gates, truthful progress and recovery. The engine uses the same retained courses and durable records. The [command-check adapter](docs/commands.md) uses supplied native permission and execution services. The shell has no teaching commands yet.
 
 ## Strategy
 

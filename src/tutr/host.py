@@ -69,6 +69,93 @@ class CheckReport:
 
 
 @dataclass(frozen=True)
+class CommandRequest:
+    """Exact invocation disclosed to the learner and passed unchanged to execution.
+
+    ``run`` uses the host's command interpreter. ``argv`` passes a script path
+    as one argument. Environment entries augment the host environment.
+    """
+
+    binding: Binding
+    run: str | None = field(repr=False)
+    argv: tuple[str, ...]
+    cwd: str
+    env: tuple[tuple[str, str], ...]
+    timeout: int
+    network: bool
+    capabilities: "CommandCapabilities | None" = None
+    limitations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CommandGrant:
+    request: CommandRequest
+    granted: bool
+
+
+@dataclass(frozen=True)
+class CommandCapabilities:
+    """Honest provider assertions of available execution controls.
+
+    Timeout means stopping the command at its deadline. Network means enforcing
+    the requested network policy. Other controls are recommendations whose
+    absence is disclosed before permission. Core cannot verify isolation.
+    """
+
+    timeout: bool
+    network: bool
+    project_read_only: bool = False
+    scratch: bool = False
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """Ephemeral native outcome; refusal/cancellation have no exit status.
+
+    Refusal/cancellation confirm the command never started. Interrupted or
+    uncertain execution reports its signal/exit code, or None, without those
+    flags and means error. None without terminal flags also represents a
+    positively known provider execution fault, such as a blocked write or
+    missing program. Providers retain raw native status only ephemerally and
+    never infer execution faults from stdout or stderr. Ordinary exit 1 means
+    fail. Timeout always means a broken check. Adapters must normalise
+    timeout-triggered cancellation into timed_out alone. Terminal flags are
+    mutually exclusive. Output never decides the grade.
+    """
+
+    request: CommandRequest
+    exit_code: int | None
+    stdout: str = field(default="", repr=False)
+    stderr: str = field(default="", repr=False)
+    timed_out: bool = False
+    cancelled: bool = False
+    refused: bool = False
+
+
+class CommandPermissions(Protocol):
+    """Disclose every request and wait for the learner's actual permission."""
+
+    def authorize_command(self, request: CommandRequest) -> CommandGrant: ...
+
+
+class CommandExecutor(Protocol):
+    """Execute only the supplied granted request using native host controls.
+
+    Providers preserve the installed course and enforce timeout. They enforce
+    supported controls and disclose other limitations before permission. They
+    stop cancelled work and return diagnostics only ephemerally. Missing native
+    support must never trigger an undisclosed, less restricted fallback.
+    """
+
+    @property
+    def capabilities(self) -> CommandCapabilities: ...
+
+    def execute_command(
+        self, request: CommandRequest, grant: CommandGrant
+    ) -> CommandResult: ...
+
+
+@dataclass(frozen=True)
 class JudgementRequest:
     binding: Binding
     rubric: RubricDefinition = field(repr=False)
@@ -90,7 +177,7 @@ class LearnerInput(Protocol):
 
 
 class Evidence(Protocol):
-    """Report declared evidence honestly; execution adapters are a later slice."""
+    """Compatibility reporter; never a fallback for configured command services."""
 
     def report_check(self, request: CheckRequest) -> CheckReport: ...
 
@@ -104,3 +191,5 @@ class HostServices:
     learner_input: LearnerInput | None = None
     evidence: Evidence | None = None
     judgement: Judgement | None = None
+    command_permissions: CommandPermissions | None = None
+    commands: CommandExecutor | None = None
