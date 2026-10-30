@@ -1,5 +1,5 @@
 ---
-format: "1.0.0"
+format: "1.0.0-rc.1"
 name: minimal
 description: Make a short project plan and explain one choice.
 version: 1.0.0

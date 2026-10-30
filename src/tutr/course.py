@@ -1,4 +1,4 @@
-"""Read local Agent Courses 1.0.0 definitions without executing authored code.
+"""Read local Agent Courses definitions without executing authored code.
 
 Definitions contain tutor-addressed content. Only ``summary`` is catalogue-safe.
 Reading does not install a course, select a project or establish publisher trust.
@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Literal
 
 __all__ = [
+    "ContractContext",
+    "HOST_ATTESTED_RC1",
     "CallDefinition",
     "CheckDefinition",
     "CourseDefinition",
@@ -51,6 +53,18 @@ class CourseError(ValueError):
         self.code = code
         self.findings = (finding,)
         super().__init__(f"{code}: {finding.code} at {finding.path}: {finding.message}")
+
+
+@dataclass(frozen=True)
+class ContractContext:
+    """An explicit interpretation and installation policy, without authority proof."""
+
+    candidate: str
+    contract_revision: str | None
+    profile: Literal["host-attested", "protected"] = "host-attested"
+
+
+HOST_ATTESTED_RC1 = ContractContext("1.0.0-rc.1", "host-attested-rc1")
 
 
 @dataclass(frozen=True)
@@ -155,9 +169,14 @@ class CourseDefinition:
     metadata: Mapping[str, str] = field(repr=False)
     feedback: FeedbackDefinition | None = field(repr=False)
     warnings: tuple[Finding, ...]
+    context: ContractContext = field(
+        default=ContractContext("1.0.0", None, "protected"), kw_only=True
+    )
 
 
-def open_course(source: str | PathLike[str]) -> CourseDefinition:
+def open_course(
+    source: str | PathLike[str], *, context: ContractContext | None = None
+) -> CourseDefinition:
     """Validate a local course directory and return its immutable definition.
 
     Remote selectors are unsupported here. Source errors raise ``CourseError``
@@ -166,7 +185,7 @@ def open_course(source: str | PathLike[str]) -> CourseDefinition:
     """
     from tutr._course.reader import read_course
 
-    return read_course(source)
+    return read_course(source, context=context)
 
 
 @dataclass(frozen=True)
@@ -192,7 +211,10 @@ class PreparedProject:
 
 
 def install_course(
-    source: str | PathLike[str], *, workspace: str | PathLike[str]
+    source: str | PathLike[str],
+    *,
+    workspace: str | PathLike[str],
+    context: ContractContext | None = None,
 ) -> InstalledCourse:
     """Retain and pin a local or credential-free Git course without executing it.
 
@@ -201,7 +223,7 @@ def install_course(
     """
     from tutr._course.install import install
 
-    return install(source, workspace=workspace)
+    return install(source, workspace=workspace, context=context)
 
 
 def open_installed_course(

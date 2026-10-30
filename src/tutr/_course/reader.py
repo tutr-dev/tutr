@@ -4,16 +4,18 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import replace
+from functools import partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import Any, Literal, cast
 
 from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStubs]
 
+from tutr._course.context import interpretation
 from tutr._course.identity import Entry, identity, refuse, snapshot
 from tutr._course.parse import (
     MARKDOWN,
-    SCHEMAS,
+    SCHEMA_SETS,
     Document,
     Tree,
     decode_path,
@@ -29,6 +31,7 @@ from tutr._course.parse import (
 from tutr.course import (
     CallDefinition,
     CheckDefinition,
+    ContractContext,
     CourseDefinition,
     CourseError,
     FeedbackDefinition,
@@ -117,12 +120,14 @@ def structural(path: str) -> bool:
     )
 
 
-def rubric_for(doc: Document, path: str, tree: Tree) -> RubricDefinition | None:
+def rubric_for(
+    doc: Document, path: str, tree: Tree, *, candidate: str
+) -> RubricDefinition | None:
     if "Explain back" not in doc.sections:
         return None
     rubric_path = relative(path, f"tutor/{doc.metadata['id']}.rubric.md")
     rubric = document(tree.text(rubric_path, path, "req-rubric"), rubric_path)
-    validator: Any = Draft202012Validator(SCHEMAS["rubric"])
+    validator: Any = Draft202012Validator(SCHEMA_SETS[candidate]["rubric"])
     if not validator.is_valid(rubric.metadata):
         refuse(
             "req-rubric",
@@ -282,7 +287,9 @@ def validate_subtree(
             )
 
 
-def read_course(source: str | os.PathLike[str]) -> CourseDefinition:
+def read_course(
+    source: str | os.PathLike[str], *, context: ContractContext | None = None
+) -> CourseDefinition:
     raw = os.fspath(source)
     if (
         not raw
@@ -307,20 +314,25 @@ def read_course(source: str | os.PathLike[str]) -> CourseDefinition:
             "A readable local course directory is required.",
         )
     captured = snapshot(root)
-    return read_entries(captured, root.name)
+    return read_entries(captured, root.name, context=context)
 
 
-def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
+def read_entries(
+    captured: Mapping[str, Entry], name: str, *, context: ContractContext | None = None
+) -> CourseDefinition:
     """Validate one captured byte view, retaining resource inode relationships."""
     pinned_identity = identity(captured)
     tree = Tree(captured)
     course = document(tree.text("COURSE.md"), "COURSE.md")
     meta = course.metadata
-    if meta.get("format") != "1.0.0":
+    selected = interpretation(meta.get("format"), context)
+    validate_metadata = partial(validate, candidate=selected.candidate)
+    optional_fields = partial(extensions, candidate=selected.candidate)
+    if meta.get("format") != selected.candidate:
         refuse(
             "req-format-identifier",
             "COURSE.md",
-            'The exact string format: "1.0.0" is required.',
+            f'The exact string format: "{selected.candidate}" is required.',
         )
     if "checks/checks.yaml" in captured or "feedback.yaml" in captured:
         refuse(
@@ -334,7 +346,7 @@ def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
             "COURSE.md",
             "Declare checks in their owning lessons.",
         )
-    validate(meta, "course", "COURSE.md")
+    validate_metadata(meta, "course", "COURSE.md")
     if meta["name"] != name:
         refuse(
             "req-course-name",
@@ -348,9 +360,9 @@ def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
             "COURSE.md",
             "Only specification major version 1 is supported.",
         )
-    warnings = extensions(meta, "course", "COURSE.md")
+    warnings = optional_fields(meta, "course", "COURSE.md")
     feedback = meta.get("feedback", {})
-    warnings.extend(extensions(feedback, "feedback", "COURSE.md"))
+    warnings.extend(optional_fields(feedback, "feedback", "COURSE.md"))
     for question in feedback.get("questions", []):
         warnings.extend(unknown_keys(question, {"id", "ask", "options"}, "COURSE.md"))
     if "stuck" in feedback:
@@ -385,7 +397,7 @@ def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
         lesson_paths: list[str] = []
         for path in targets:
             phase = document(tree.text(path), path)
-            validate(phase.metadata, "phase", path)
+            validate_metadata(phase.metadata, "phase", path)
             local = index_targets(phase, path, tree, phase=True)
             tree.markdown_links(phase.tokens, path)
             included.update(local)
@@ -431,11 +443,11 @@ def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
                             path,
                             "Check references must name their same or earlier owner.",
                         )
-        validate(doc.metadata, "lesson", path)
+        validate_metadata(doc.metadata, "lesson", path)
         for item in doc.metadata.get("checks", []):
             if TYPED_FIELDS.intersection(item):
                 owners[item["id"]] = doc.metadata["id"]
-        warnings.extend(extensions(doc.metadata, "lesson", path))
+        warnings.extend(optional_fields(doc.metadata, "lesson", path))
         docs.append((path, doc))
     stages = [doc.metadata["stage"] for _, doc in docs]
     if stages[-1] != "demonstrate" or stages.count("demonstrate") != 1:
@@ -556,7 +568,7 @@ def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
                 tuple(uses),
                 tuple(starter),
                 lesson_meta.get("minutes"),
-                rubric_for(doc, path, tree),
+                rubric_for(doc, path, tree, candidate=selected.candidate),
                 quiz_for(doc, path, tree),
             )
         )
@@ -612,6 +624,7 @@ def read_entries(captured: Mapping[str, Entry], name: str) -> CourseDefinition:
         if "feedback" in meta
         else None,
         tuple(warnings),
+        context=selected,
     )
 
 

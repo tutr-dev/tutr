@@ -15,9 +15,19 @@ MANIFEST = json.loads((VECTORS / "manifest.json").read_text())
 
 
 @pytest.mark.parametrize("vector", MANIFEST["vectors"], ids=lambda v: v["case"])
-def test_published_identity_vectors(vector, tmp_path):
+@pytest.mark.parametrize("generation", ["stable", "host-attested-rc1"])
+def test_published_identity_vectors(vector, tmp_path, generation):
+    vectors = (
+        VECTORS
+        if generation == "stable"
+        else VECTORS.parents[1] / "host-attested-rc1/examples/identity-vectors"
+    )
+    manifest = json.loads((vectors / "manifest.json").read_text())
+    vector = next(
+        item for item in manifest["vectors"] if item["case"] == vector["case"]
+    )
     root = tmp_path / "course"
-    baseline = VECTORS / MANIFEST["roots"][vector["root"]]["path"]
+    baseline = vectors / manifest["roots"][vector["root"]]["path"]
     shutil.copytree(baseline, root)
     if "listing" in vector["requires"]:
         entries = {key: value for key, value in snapshot(root).items()}
@@ -111,5 +121,39 @@ def test_pinned_contract_data_has_provenance_and_exact_bytes():
     fixtures = VECTORS.parent
     actual = {str(p.relative_to(fixtures)) for p in fixtures.rglob("*") if p.is_file()}
     assert actual == set(provenance["fixture_files"])
+    for path, expected in provenance["fixture_files"].items():
+        assert hashlib.sha256((fixtures / path).read_bytes()).hexdigest() == expected
+
+
+def test_new_contract_bytes_have_separate_provenance():
+    import hashlib
+    from importlib.resources import files
+
+    bundled = files("tutr").joinpath("resources", "contracts", "host-attested-rc1")
+    provenance = json.loads(bundled.joinpath("PROVENANCE.json").read_text())
+    assert provenance["format"] == "1.0.0-rc.1"
+    assert provenance["contract_revision"] == "host-attested-rc1"
+    assert provenance["commit"] == "7ba8465397c16f8a87442326b9693442a6d77c3f"
+    assert provenance["source_tree_sha256"] == (
+        "f59d79fd95f6d30a6941c38f3c313f2adcb90d17f0be86d83369b0576eeff142"
+    )
+    assert provenance["schema_manifest_sha256"] == (
+        "97b29d497d3b95816b7145ca0e534c036264d8a572bddbdd886ef6ad3c3fca7a"
+    )
+    assert (
+        hashlib.sha256(
+            bundled.joinpath("schemas/manifest.json").read_bytes()
+        ).hexdigest()
+        == provenance["schema_manifest_sha256"]
+    )
+    assert provenance["license"] == "Apache-2.0"
+    for path, expected in provenance["files"].items():
+        assert (
+            hashlib.sha256(bundled.joinpath(path).read_bytes()).hexdigest() == expected
+        )
+    fixtures = VECTORS.parents[1] / "host-attested-rc1/examples"
+    assert {
+        str(p.relative_to(fixtures)) for p in fixtures.rglob("*") if p.is_file()
+    } == set(provenance["fixture_files"])
     for path, expected in provenance["fixture_files"].items():
         assert hashlib.sha256((fixtures / path).read_bytes()).hexdigest() == expected

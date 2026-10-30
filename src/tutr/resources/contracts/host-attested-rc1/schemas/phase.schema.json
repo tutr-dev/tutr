@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentcourses.io/schemas/host-attested/1.0.0-rc.1/phase.schema.json",
+  "title": "Agent Courses phase",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "not": {
+    "anyOf": [
+      {
+        "required": [
+          "checks"
+        ]
+      },
+      {
+        "required": [
+          "phases"
+        ]
+      },
+      {
+        "required": [
+          "lessons"
+        ]
+      },
+      {
+        "required": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "additionalProperties": true
+}

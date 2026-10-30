@@ -17,6 +17,7 @@ from referencing import Registry, Resource
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
+from tutr._course.context import REVISION, ROOT
 from tutr._course.identity import Entry, excluded, refuse
 from tutr.course import CourseError, Finding
 
@@ -24,16 +25,28 @@ MARKDOWN = MarkdownIt("commonmark")
 # Retain even unsafe targets so Tutr can refuse them instead of losing syntax.
 MARKDOWN.validateLink = lambda url: True
 DATA = files("tutr").joinpath("resources", "contracts", "schemas")
-SCHEMAS: dict[str, Any] = {
-    name: json.loads(DATA.joinpath(name + ".schema.json").read_text())
-    for name in ("course", "lesson", "phase", "checks", "rubric", "feedback")
+KINDS = ("course", "lesson", "phase", "checks", "rubric", "feedback", "lock")
+SCHEMA_SETS: dict[str, dict[str, Any]] = {
+    candidate: {
+        kind: json.loads(directory.joinpath(kind + ".schema.json").read_text())
+        for kind in KINDS
+    }
+    for candidate, directory in (
+        ("1.0.0", DATA),
+        ("1.0.0-rc.1", ROOT.joinpath(REVISION, "schemas")),
+    )
 }
+SCHEMAS = SCHEMA_SETS["1.0.0"]
 REGISTRY: Registry[Any] = Registry[Any]().with_resources(
-    (schema["$id"], Resource.from_contents(schema)) for schema in SCHEMAS.values()
+    (schema["$id"], Resource.from_contents(schema))
+    for schemas in SCHEMA_SETS.values()
+    for schema in schemas.values()
 )
 
 
-def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
+def validate(
+    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "1.0.0"
+) -> None:
     authored_metadata = metadata.get("metadata")
     if (
         kind == "course"
@@ -43,15 +56,21 @@ def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
         )
     ):
         refuse("schema-course", path, "Metadata must map strings to strings.")
-    validator: Any = Draft202012Validator(SCHEMAS[kind], registry=REGISTRY)
+    validator: Any = Draft202012Validator(
+        SCHEMA_SETS[candidate][kind], registry=REGISTRY
+    )
     if next(validator.iter_errors(metadata), None) is not None:
         refuse(
-            "schema-" + kind, path, f"Known {kind} fields do not meet the 1.0.0 schema."
+            "schema-" + kind,
+            path,
+            f"Known {kind} fields do not meet the {candidate} schema.",
         )
 
 
-def extensions(metadata: dict[str, Any], kind: str, path: str) -> list[Finding]:
-    known: set[str] = set(SCHEMAS[kind]["properties"])
+def extensions(
+    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "1.0.0"
+) -> list[Finding]:
+    known: set[str] = set(SCHEMA_SETS[candidate][kind]["properties"])
     return [
         Finding("unknown-key", path, "An unknown optional field was ignored.")
         for key in metadata
