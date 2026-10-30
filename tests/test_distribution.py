@@ -19,7 +19,13 @@ def check_installed(consumer):
         requirement.split("==")[0].lower().replace("_", "-").replace(".", "-")
         for requirement in installed["requires"]
     }
-    assert declared == {"ruamel-yaml", "markdown-it-py", "jsonschema", "referencing"}
+    assert declared == {
+        "ruamel-yaml",
+        "markdown-it-py",
+        "jsonschema",
+        "referencing",
+        "filelock",
+    }
     assert installed["extras"] == []
     distributions = {
         name.lower().replace("_", "-").replace(".", "-")
@@ -31,9 +37,10 @@ def check_installed(consumer):
         "markdown-it-py",
         "jsonschema",
         "referencing",
+        "filelock",
     } <= distributions
     assert not distributions.intersection(
-        {"fastapi", "pydantic-ai", "openai", "anthropic", "typer", "filelock"}
+        {"fastapi", "pydantic-ai", "openai", "anthropic", "typer"}
     )
     assert not set(installed["nonstdlib_imports"]).intersection(
         {"fastapi", "pydantic_ai", "openai", "anthropic"}
@@ -58,7 +65,8 @@ def check_installed(consumer):
         """
 from pathlib import Path
 import sys
-from tutr.course import CourseError, open_course
+from tutr.course import (CourseError, open_course, install_course,
+                         open_installed_course, prepare_project, prepare_lesson)
 course = open_course(Path('minimal'))
 assert dict(course.summary) == {
     'name': 'minimal', 'description': 'Explain one everyday choice.',
@@ -76,6 +84,15 @@ except CourseError as error:
 else:
     raise AssertionError('remote fetch unexpectedly accepted')
 assert not Path('minimal/.agents').exists()
+workspace = Path('installed-workspace')
+workspace.mkdir(exist_ok=True)
+installed = install_course(Path('minimal'), workspace=workspace)
+assert installed.course.identity == course.identity
+assert open_installed_course('minimal', workspace=workspace) == installed
+project = prepare_project(installed)
+assert project.kind == 'own'
+assert prepare_lesson(installed, project, 'finish') == ()
+assert Path('minimal/COURSE.md').is_file()
 assert not {'openai', 'anthropic', 'pydantic_ai', 'fastapi'} & sys.modules.keys()
 """,
     )

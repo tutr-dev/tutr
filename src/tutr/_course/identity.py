@@ -17,6 +17,7 @@ class Entry:
     kind: Literal["f", "l", "d"]
     payload: bytes
     inode: tuple[int, int] | None = None
+    executable: bool = False
 
 
 def refuse(code: str, path: str, message: str) -> Never:
@@ -126,7 +127,12 @@ def snapshot(root: Path) -> dict[str, Entry]:
                         payload = file.read()
                     if fingerprint(os.fstat(child)) != fingerprint(info):
                         refuse("source-changed", path, "Source changed while reading.")
-                    entries[path] = Entry("f", payload, (info.st_dev, info.st_ino))
+                    entries[path] = Entry(
+                        "f",
+                        payload,
+                        (info.st_dev, info.st_ino),
+                        executable=bool(info.st_mode & 0o111),
+                    )
                 finally:
                     os.close(child)
             else:
@@ -165,6 +171,16 @@ def snapshot(root: Path) -> dict[str, Entry]:
     return entries
 
 
+def validate_link(payload: bytes, path: str) -> None:
+    """Validate literal link data before any decoder or filesystem consumer."""
+    try:
+        payload.decode("utf-8")
+    except UnicodeError:
+        refuse("invalid-link", path, "Link target must be UTF-8.")
+    if not payload or len(payload) > 4096 or b"\0" in payload:
+        refuse("invalid-link", path, "Link target is not portable.")
+
+
 def identity(entries: Mapping[str, Entry]) -> str:
     """Hash captured entries using Agent Courses identity-1, never resolved links."""
     if "COURSE.md" not in entries or entries["COURSE.md"].kind != "f":
@@ -186,12 +202,7 @@ def identity(entries: Mapping[str, Entry]) -> str:
         entry = entries[path]
         payload = entry.payload
         if entry.kind == "l":
-            try:
-                payload.decode("utf-8")
-            except UnicodeError:
-                refuse("invalid-link", path, "Link target must be UTF-8.")
-            if not payload or len(payload) > 4096 or b"\0" in payload:
-                refuse("invalid-link", path, "Link target is not portable.")
+            validate_link(payload, path)
         elif entry.kind == "f" and b"\0" not in payload:
             try:
                 payload.decode("utf-8")

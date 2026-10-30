@@ -7,6 +7,7 @@ Reading does not install a course, select a project or establish publisher trust
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from os import PathLike
+from pathlib import Path
 from typing import Literal
 
 __all__ = [
@@ -22,6 +23,12 @@ __all__ = [
     "QuizQuestion",
     "RubricDefinition",
     "open_course",
+    "InstalledCourse",
+    "PreparedProject",
+    "install_course",
+    "open_installed_course",
+    "prepare_project",
+    "prepare_lesson",
 ]
 
 
@@ -35,7 +42,7 @@ class Finding:
 
 
 class CourseError(ValueError):
-    """A source could not be safely read or interpreted; no writes occurred."""
+    """An operation refused unsafe input, a conflicting pin or a copy target."""
 
     code: str
     findings: tuple[Finding, ...]
@@ -160,3 +167,75 @@ def open_course(source: str | PathLike[str]) -> CourseDefinition:
     from tutr._course.reader import read_course
 
     return read_course(source)
+
+
+@dataclass(frozen=True)
+class InstalledCourse:
+    """Local installation facts; these establish no qualified host authority."""
+
+    workspace: "Path"
+    snapshot: "Path"
+    course: CourseDefinition
+    source: str
+    commit: str | None
+
+
+@dataclass(frozen=True)
+class PreparedProject:
+    """A caller-selected editable project, without a session or learner receipt."""
+
+    root: "Path"
+    kind: Literal["own", "starter", "local", "git"]
+    path: str
+    source: str | None = None
+    commit: str | None = None
+
+
+def install_course(
+    source: str | PathLike[str], *, workspace: str | PathLike[str]
+) -> InstalledCourse:
+    """Retain and pin a local or credential-free Git course without executing it.
+
+    An existing pin is reused only when bytes match. Replacement needs the
+    separate upgrade operation, which is not implemented by this API.
+    """
+    from tutr._course.install import install
+
+    return install(source, workspace=workspace)
+
+
+def open_installed_course(
+    name: str, *, workspace: str | PathLike[str]
+) -> InstalledCourse:
+    """Verify retained identity, structure and original installation context."""
+    from tutr._course.install import open_installed
+
+    return open_installed(name, workspace=workspace)
+
+
+def prepare_project(
+    installed: InstalledCourse,
+    *,
+    choice: str | None = None,
+    destination: str | None = None,
+) -> PreparedProject:
+    """Prepare a supplied selection; alternatives never imply a default.
+
+    Caller selection is not evidence of protected learner confirmation.
+    Own destinations already exist; copied destinations must be fresh or empty.
+    This action is for first preparation, never resume.
+    """
+    from tutr._course.prepare import project
+
+    return project(installed, choice=choice, destination=destination)
+
+
+def prepare_lesson(
+    installed: InstalledCourse,
+    project: PreparedProject,
+    lesson_id: str,
+) -> tuple[str, ...]:
+    """Copy only a lesson's listed additions after preflighting every target."""
+    from tutr._course.prepare import lesson
+
+    return lesson(installed, project, lesson_id)
