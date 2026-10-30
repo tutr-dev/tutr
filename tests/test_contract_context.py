@@ -141,12 +141,12 @@ def test_unknown_retained_context_preserves_everything(source, tmp_path, field, 
     }
 
 
-@pytest.mark.parametrize(
-    "source_name", ["examples/minimal", "host-attested-rc1/examples/minimal"]
-)
-def test_superseded_formats_are_not_reinterpreted(source_name):
+@pytest.mark.parametrize("old_format", ["1.0.0", "1.0.0-rc.1"])
+def test_superseded_formats_are_not_reinterpreted(source, old_format):
+    entry = source / "COURSE.md"
+    entry.write_text(entry.read_text().replace('spec: "0.1"', f"format: {old_format}"))
     with pytest.raises(CourseError) as caught:
-        open_course(FIXTURES / "contracts" / source_name)
+        open_course(source)
     assert caught.value.code == "invalid_course"
     assert [finding.code for finding in caught.value.findings] == ["unsupported-spec"]
 

@@ -1,0 +1,834 @@
+{
+  "identity": "tutr-identity-1",
+  "algorithm": "sha256",
+  "roots": {
+    "baseline": {
+      "path": "courses/baseline",
+      "input_path": "courses/baseline/COURSE.md"
+    }
+  },
+  "vectors": [
+    {
+      "case": "baseline",
+      "root": "baseline",
+      "changes": [],
+      "requires": [],
+      "expected_digest": "sha256:12407407e6df417a51277fff2c11a4b691c7e00863a4fdfb83f1b4fd244723b3",
+      "rule": "identity-digest",
+      "explanation": "The unchanged baseline tree: three files, no links and nothing excluded. Every other vector is judged against this digest."
+    },
+    {
+      "case": "empty-directory-counts",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "mkdir",
+          "path": "checks/fixtures/final-check/fail"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:632281fb1a09008354538f6d8468d42c24aed28b58a5d6c18c9831e873b27880",
+      "rule": "identity-entries",
+      "explanation": "An empty directory is an entry of its own, because an empty failing fixture folder is a valid course shape. Adding one changes the digest."
+    },
+    {
+      "case": "ignored-file-leaves-directory-empty",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "mkdir",
+          "path": "checks/fixtures/final-check/fail"
+        },
+        {
+          "op": "write",
+          "path": "checks/fixtures/final-check/fail/.DS_Store",
+          "text": "x"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:632281fb1a09008354538f6d8468d42c24aed28b58a5d6c18c9831e873b27880",
+      "rule": "identity-exclusions",
+      "explanation": "A directory that holds only an excluded file is still empty after exclusions, so it has the same digest as the plain empty directory."
+    },
+    {
+      "case": "byte-change",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "lessons/intro.md",
+          "text": "---\ntitle: Meet the agent\nstage: understand\n---\n\n## Goal\n\nYou can say what an agent tool is!\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:064f0c3ec6e6bf4818b46c642e656b26d1e8e40348c251bacd1c331a9a0be669",
+      "rule": "identity-text",
+      "explanation": "One character of one lesson changes, so the digest changes."
+    },
+    {
+      "case": "rename-changes-digest",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "remove",
+          "path": "references/notes.md"
+        },
+        {
+          "op": "write",
+          "path": "references/note.md",
+          "text": "Notes for the tutor to load on request.\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:4e69848f2038b7070a62c6f96eb1b6f8e33e79223adaa6dff16c736e86a07b58",
+      "rule": "identity-paths",
+      "explanation": "The same bytes under a different path are a different course, because the path is part of each entry."
+    },
+    {
+      "case": "ordering-bytewise",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "B.md",
+          "text": "b\n"
+        },
+        {
+          "op": "write",
+          "path": "a.md",
+          "text": "a\n"
+        },
+        {
+          "op": "write",
+          "path": "a-b.md",
+          "text": "ab\n"
+        },
+        {
+          "op": "write",
+          "path": "a/x.md",
+          "text": "ax\n"
+        },
+        {
+          "op": "write",
+          "path": "z.md",
+          "text": "z\n"
+        },
+        {
+          "op": "write",
+          "path": "\u00e9.md",
+          "text": "e\n"
+        },
+        {
+          "op": "mkdir",
+          "path": "b-empty"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:b91835a0fb5355e9e22b91b4e978b4f8ae92f5542f2af4722fe80d29ef583864",
+      "rule": "identity-ordering",
+      "explanation": "Six files and one empty directory are added. Entries sort by the unsigned UTF-8 bytes of the whole relative path: B.md, a-b.md, a.md, a/x.md, b-empty, z.md, then the two-byte name. Case-insensitive, directory-first and segment-by-segment orders give other digests."
+    },
+    {
+      "case": "ordering-code-point-not-utf16",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "\uff46.md",
+          "text": "f\n"
+        },
+        {
+          "op": "write",
+          "path": "\ud83d\ude00.md",
+          "text": "smile\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:3a1a506639a934aada840eaa81412a4d216e5defb40baf281e83c6dd2327c173",
+      "rule": "identity-ordering",
+      "explanation": "A fullwidth letter (three UTF-8 bytes, starting EF) sorts before an emoji (four bytes, starting F0). Sorting by UTF-16 code units would reverse them."
+    },
+    {
+      "case": "framing-boundary-a",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "ab",
+          "text": "c"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:47fb1cb3423957c2f06692d140665c4a6b93555fca653f0cce3d7fbcc140a198",
+      "rule": "identity-digest",
+      "explanation": "File ab holds c. Joining the path and content bytes gives abc."
+    },
+    {
+      "case": "framing-boundary-b",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "a",
+          "text": "bc"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:2698b2672d24988bcce3d22a790a19cf7ca1384c8527eca40bb7cfbb7e869f72",
+      "rule": "identity-digest",
+      "explanation": "File a holds bc. Joining the path and content bytes gives abc again, yet the digest differs, because every path and payload carries its length."
+    },
+    {
+      "case": "content-split-a",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "x.md",
+          "text": "ab"
+        },
+        {
+          "op": "write",
+          "path": "y.md",
+          "text": "c"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:01ad1c0493c99d4e28499929d1ee041176eaeb14ffed1db987fed55a339747f5",
+      "rule": "identity-digest",
+      "explanation": "Two files hold ab and c. Joining all contents gives abc."
+    },
+    {
+      "case": "content-split-b",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "x.md",
+          "text": "a"
+        },
+        {
+          "op": "write",
+          "path": "y.md",
+          "text": "bc"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:d53ac54c197fc0ba62eed3f5b230cc5db55547a461e6bb410f37dd3e761e81d8",
+      "rule": "identity-digest",
+      "explanation": "Two files hold a and bc. Joining all contents gives abc again, yet the digest differs."
+    },
+    {
+      "case": "line-endings-crlf",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "lessons/intro.md",
+          "text": "---\r\ntitle: Meet the agent\r\nstage: understand\r\n---\r\n\r\n## Goal\r\n\r\nYou can say what an agent tool is.\r\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:12407407e6df417a51277fff2c11a4b691c7e00863a4fdfb83f1b4fd244723b3",
+      "rule": "identity-text",
+      "explanation": "The lesson is rewritten with CRLF line endings. Text files are hashed with CRLF read as LF, so the digest equals the baseline."
+    },
+    {
+      "case": "line-endings-lone-cr",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "lessons/intro.md",
+          "text": "---\ntitle: Meet the agent\nstage: understand\n---\n\n## Goal\n\nYou can say what an agent tool is.\r"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:fd6bb9498687bb59ce165e18549cb6aef3a12a61dcf7d8be67ed0a837b9f4220",
+      "rule": "identity-text",
+      "explanation": "The final LF becomes a lone CR. Only the two-byte CRLF pair is rewritten, so this is a content change."
+    },
+    {
+      "case": "line-endings-double-cr",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "lessons/intro.md",
+          "text": "---\r\r\ntitle: Meet the agent\r\r\nstage: understand\r\r\n---\r\r\n\r\r\n## Goal\r\r\n\r\r\nYou can say what an agent tool is.\r\r\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:ad1b6a3eb2a0804553a3bd8730187566b4033d5dd1c5af1beb62f32f4cff0d9a",
+      "rule": "identity-text",
+      "explanation": "CR CR LF becomes CR LF: one left-to-right pass, no repeat. The digest differs from the baseline."
+    },
+    {
+      "case": "binary-keeps-crlf",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "assets/data.bin",
+          "bytes_hex": "000d0a"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:e77a5a3b38d2cd329aabd140ec7f1e701f54b77778611dd6c8bc705b0cd9962b",
+      "rule": "identity-text",
+      "explanation": "A file with a zero byte is binary. Its CRLF is hashed as written."
+    },
+    {
+      "case": "binary-lf",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "assets/data.bin",
+          "bytes_hex": "000a"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:57cfcea4c00afcc3ba8c8c5b15d75f5680aaaf5c4ee5347b5efd78a7bc50c446",
+      "rule": "identity-text",
+      "explanation": "The same binary file written with LF. It has a different digest from the CRLF vector, so binary line endings are never rewritten."
+    },
+    {
+      "case": "invalid-utf8-is-binary",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "assets/raw.txt",
+          "bytes_hex": "ff0d0a"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:033a85a96e52b6765430144b3b2514643b890598eeb871703d269025e2186f7a",
+      "rule": "identity-text",
+      "explanation": "Bytes that are not valid UTF-8 are binary, so the CRLF after them is kept."
+    },
+    {
+      "case": "bom-is-content",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "references/notes.md",
+          "text": "\ufeffNotes for the tutor to load on request.\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:f3f17b9c4e12eb4557e1911dc05f9d87fb7d0cb1fc457dfa0850f5fd45dc8874",
+      "rule": "identity-text",
+      "explanation": "A byte order mark is content. Adding one to a text file changes the digest."
+    },
+    {
+      "case": "content-nfc",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "references/word.md",
+          "text": "caf\u00e9\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:313dcf2b1fed90e8636a3cb9a07dd76c7b18cc51299cbbe1deb5de2abf72d307",
+      "rule": "identity-text",
+      "explanation": "The word cafe with an accented e written as one code point. Contents are not Unicode-normalised."
+    },
+    {
+      "case": "content-nfd",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "references/word.md",
+          "text": "cafe\u0301\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:dd7abccb161c142d7d4d1efc6db8f8f034866da16602e9aa6971a783c9629947",
+      "rule": "identity-text",
+      "explanation": "The same word written as e plus a combining accent. It differs from the NFC vector, because only line endings are normalised."
+    },
+    {
+      "case": "path-nfc-accepted",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "caf\u00e9.md",
+          "text": "x\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:07ff8411c499b870b3add94d72c0b6026cc24fd408365ce270552e912c4c5873",
+      "rule": "identity-paths",
+      "explanation": "A file name in Unicode normal form C is accepted."
+    },
+    {
+      "case": "path-nfd-rejected",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "cafe\u0301.md",
+          "text": "x\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "invalid-path",
+      "rule": "identity-paths",
+      "explanation": "A file name in decomposed form is refused, because file systems disagree about normalisation."
+    },
+    {
+      "case": "path-case-collision",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "references/Readme.md",
+          "text": "a\n"
+        },
+        {
+          "op": "write",
+          "path": "references/README.md",
+          "text": "b\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "case-collision",
+      "rule": "identity-paths",
+      "explanation": "Two names that differ only by case are refused, because a case-insensitive file system cannot hold both."
+    },
+    {
+      "case": "path-case-collision-directory",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "Docs/a.md",
+          "text": "a\n"
+        },
+        {
+          "op": "write",
+          "path": "docs/b.md",
+          "text": "b\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "case-collision",
+      "rule": "identity-paths",
+      "explanation": "Two folders that differ only by case are refused even though neither is an entry, because a case-insensitive file system would merge them."
+    },
+    {
+      "case": "path-case-collision-file-and-directory",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "README",
+          "text": "r\n"
+        },
+        {
+          "op": "write",
+          "path": "readme/x.md",
+          "text": "x\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "case-collision",
+      "rule": "identity-paths",
+      "explanation": "A file and a folder that differ only by case are refused, because a case-insensitive file system cannot hold both."
+    },
+    {
+      "case": "path-case-distinct-directories",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "Docs/a.md",
+          "text": "a\n"
+        },
+        {
+          "op": "write",
+          "path": "notes/b.md",
+          "text": "b\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:27479d9ca36e057b55609bdfe83bdc287ff11576dd07eff1ffae45ca386164d3",
+      "rule": "identity-paths",
+      "explanation": "Two different folder names that do not fold together are accepted."
+    },
+    {
+      "case": "path-control-character",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "a\u0001b.md",
+          "text": "x\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "invalid-path",
+      "rule": "identity-paths",
+      "explanation": "A control character in a name is refused."
+    },
+    {
+      "case": "path-backslash",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "a\\b.md",
+          "text": "x\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "invalid-path",
+      "rule": "identity-paths",
+      "explanation": "A backslash in a name is refused, because it is a separator on some systems."
+    },
+    {
+      "case": "path-dot-dot-component",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "../escape.md",
+          "text": "x\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "invalid-path",
+      "rule": "identity-paths",
+      "explanation": "A listing that offers a parent-directory component, such as one read from an archive, is refused and nothing outside the root is read."
+    },
+    {
+      "case": "path-component-255-bytes",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "text": "x\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_digest": "sha256:514911a77b72287ce55e4a45d6c2bbb6c848349bac3bf234d97ec9898a1ded47",
+      "rule": "identity-paths",
+      "explanation": "A name of exactly 255 bytes is accepted."
+    },
+    {
+      "case": "path-component-256-bytes",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "text": "x\n"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "invalid-path",
+      "rule": "identity-paths",
+      "explanation": "A name of 256 bytes is refused."
+    },
+    {
+      "case": "symlink-inside",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "symlink",
+          "path": "references/alias.md",
+          "target": "notes.md"
+        }
+      ],
+      "requires": [
+        "symlinks"
+      ],
+      "expected_digest": "sha256:b613d49d1560455ad3597fd89c83d8bea278dce34166554d42efafe3da2ebd4e",
+      "rule": "identity-links",
+      "explanation": "A link to a file inside the course is an entry holding its target text. It is never followed."
+    },
+    {
+      "case": "symlink-escape",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "symlink",
+          "path": "references/outside",
+          "target": "../../../outside.txt"
+        }
+      ],
+      "requires": [
+        "symlinks"
+      ],
+      "expected_digest": "sha256:5a180e4575c080e3fc2087156863f7297cdca78b51ffec9732666dcff660aa29",
+      "rule": "identity-links",
+      "explanation": "A link whose target is outside the course is hashed as text. The target is never read, so changing or removing the outside file cannot change the digest."
+    },
+    {
+      "case": "symlink-dangling",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "symlink",
+          "path": "references/missing",
+          "target": "nowhere.md"
+        }
+      ],
+      "requires": [
+        "symlinks"
+      ],
+      "expected_digest": "sha256:ec1fd8c39be04ae5d98b0c5621baa94bc55fa462e12dd911a3c0c242bdedb5da",
+      "rule": "identity-links",
+      "explanation": "A link to nothing is accepted and hashed as text."
+    },
+    {
+      "case": "symlink-loop",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "symlink",
+          "path": "lessons/loop",
+          "target": ".."
+        }
+      ],
+      "requires": [
+        "symlinks"
+      ],
+      "expected_digest": "sha256:d0cbaa2c3de116978c7133daa6db2f94fa80675fc2db1eecc3aa7091df201d2f",
+      "rule": "identity-links",
+      "explanation": "A link to its own parent folder would loop if followed. It is not followed, so the digest exists."
+    },
+    {
+      "case": "symlink-invalid-target",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "symlink",
+          "path": "references/odd",
+          "target_hex": "ff"
+        }
+      ],
+      "requires": [
+        "listing"
+      ],
+      "expected_error": "invalid-link",
+      "rule": "identity-links",
+      "explanation": "A link target that is not valid UTF-8 cannot be written down exactly and is refused."
+    },
+    {
+      "case": "special-file-refused",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "fifo",
+          "path": "references/feed"
+        }
+      ],
+      "requires": [
+        "fifo"
+      ],
+      "expected_error": "special-file",
+      "rule": "identity-entries",
+      "explanation": "A named pipe is neither file, folder nor link and is refused."
+    },
+    {
+      "case": "unreadable-file-refused",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "chmod",
+          "path": "references/notes.md",
+          "mode": "000"
+        }
+      ],
+      "requires": [
+        "unprivileged-reads"
+      ],
+      "expected_error": "unreadable",
+      "rule": "identity-entries",
+      "explanation": "A file that cannot be read is refused rather than skipped."
+    },
+    {
+      "case": "git-metadata-excluded",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": ".git/config",
+          "text": "[core]\n"
+        },
+        {
+          "op": "write",
+          "path": ".git/HEAD",
+          "text": "ref: refs/heads/main\n"
+        },
+        {
+          "op": "write",
+          "path": "references/.git",
+          "text": "gitdir: ../elsewhere\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:12407407e6df417a51277fff2c11a4b691c7e00863a4fdfb83f1b4fd244723b3",
+      "rule": "identity-exclusions",
+      "explanation": "Git metadata is not course content, at the root or deeper, as a folder or as a file."
+    },
+    {
+      "case": "platform-file-excluded",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": ".DS_Store",
+          "text": "x"
+        },
+        {
+          "op": "write",
+          "path": "lessons/.DS_Store",
+          "text": "y"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:12407407e6df417a51277fff2c11a4b691c7e00863a4fdfb83f1b4fd244723b3",
+      "rule": "identity-exclusions",
+      "explanation": "A .DS_Store file is excluded wherever it appears."
+    },
+    {
+      "case": "runner-state-excluded",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": ".agents/records/sample-course/events.jsonl",
+          "text": "{}\n"
+        },
+        {
+          "op": "write",
+          "path": ".agents/courses.lock",
+          "text": "{}\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:12407407e6df417a51277fff2c11a4b691c7e00863a4fdfb83f1b4fd244723b3",
+      "rule": "identity-exclusions",
+      "explanation": "The .agents folder at the course root holds runner state such as learner records and the course lock. It is excluded with everything under it."
+    },
+    {
+      "case": "generated-site-excluded",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "_site/index.html",
+          "text": "<p>x</p>\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:12407407e6df417a51277fff2c11a4b691c7e00863a4fdfb83f1b4fd244723b3",
+      "rule": "identity-exclusions",
+      "explanation": "A _site folder at the course root is excluded."
+    },
+    {
+      "case": "exclusions-apply-only-at-root",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "write",
+          "path": "references/.agents/state.json",
+          "text": "{}\n"
+        },
+        {
+          "op": "write",
+          "path": "lessons/_site/index.html",
+          "text": "<p>x</p>\n"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:56ddeb26a8e6eee3266c4c547d73a36d6b6b636bf9818efc448229a81da9b81b",
+      "rule": "identity-exclusions",
+      "explanation": "The same runner-state and site folders one level down are course content and change the digest."
+    },
+    {
+      "case": "missing-entry-file",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "remove",
+          "path": "COURSE.md"
+        }
+      ],
+      "requires": [],
+      "expected_error": "not-a-course",
+      "rule": "identity-entries",
+      "explanation": "A folder without COURSE.md is not a course and has no identity."
+    },
+    {
+      "case": "entry-file-is-link",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "remove",
+          "path": "COURSE.md"
+        },
+        {
+          "op": "symlink",
+          "path": "COURSE.md",
+          "target": "lessons/intro.md"
+        }
+      ],
+      "requires": [
+        "symlinks"
+      ],
+      "expected_error": "not-a-course",
+      "rule": "identity-entries",
+      "explanation": "COURSE.md must be a regular file. A link with that name does not count."
+    },
+    {
+      "case": "executable-permission-is-not-identity",
+      "root": "baseline",
+      "changes": [
+        {
+          "op": "chmod",
+          "path": "references/notes.md",
+          "mode": "755"
+        }
+      ],
+      "requires": [],
+      "expected_digest": "sha256:12407407e6df417a51277fff2c11a4b691c7e00863a4fdfb83f1b4fd244723b3",
+      "rule": "identity-entries",
+      "explanation": "Executable mode is retained for copying but does not change portable byte identity."
+    }
+  ],
+  "framing": {
+    "prefix": "tutr-identity-1\n",
+    "entry": "kind byte, uint64be path byte length, UTF-8 path, uint64be payload byte length, payload",
+    "ordering": "UTF-8 bytes",
+    "text": "Replace CRLF with LF once for valid UTF-8 files without NUL; preserve all other bytes."
+  }
+}

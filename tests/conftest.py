@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.0.dev0"
+VERSION = "0.1.0"
 PYTHON = "3.12.11"
 
 
@@ -65,7 +65,8 @@ package = resources.files('tutr')
 contracts = package.joinpath('resources', 'contracts')
 print(json.dumps({
     'version': tutr.__version__,
-    'metadata_version': metadata.version('tutr'),
+    'metadata_version': metadata.version('tutr-dev'),
+    'distribution_name': metadata.metadata('tutr-dev')['Name'],
     'python': list(sys.version_info[:3]),
     'file': tutr.__file__,
     'typed': package.joinpath('py.typed').is_file(),
@@ -79,8 +80,8 @@ print(json.dumps({
         'resources', 'tutr', 'schemas', name + '.schema.json').read_text())
         for name in ('common', 'event', 'record', 'lock')},
     'help': package.joinpath('resources', 'cli-help.txt').read_text(),
-    'requires': metadata.requires('tutr') or [],
-    'extras': metadata.metadata('tutr').get_all('Provides-Extra') or [],
+    'requires': metadata.requires('tutr-dev') or [],
+    'extras': metadata.metadata('tutr-dev').get_all('Provides-Extra') or [],
     'distributions': sorted(dist.metadata['Name'] for dist in metadata.distributions()),
     'nonstdlib_imports': sorted({name.split('.')[0] for name in sys.modules}
                               - sys.stdlib_module_names - {'__main__', 'tutr'}),

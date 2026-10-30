@@ -3,8 +3,8 @@ requires = ["uv_build==0.9.9"]
 build-backend = "uv_build"
 
 [project]
-name = "tutr"
-version = "0.1.0.dev0"
+name = "tutr-dev"
+version = "0.1.0"
 description = "Typed SDK and CLI foundation for Tutr"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -27,6 +27,9 @@ dev = [
     "pytest==8.4.2",
     "ruff==0.15.13",
 ]
+
+[tool.uv.build-backend]
+module-name = "tutr"
 
 [tool.uv]
 required-version = "==0.9.9"
