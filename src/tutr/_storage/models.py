@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any, Literal, NoReturn
 
-from tutr.course import CourseError, Finding
+from tutr.course import CourseDefinition, CourseError, Finding
 
 Operation = Literal["call", "check", "explain"]
 
@@ -14,6 +14,7 @@ class StoredView:
     record: dict[str, Any]
     findings: tuple[Finding, ...] = ()
     event: dict[str, Any] | None = None
+    course: CourseDefinition | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)

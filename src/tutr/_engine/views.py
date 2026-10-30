@@ -1,0 +1,156 @@
+"""Project only material allowed for the selected teaching audience."""
+
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import Any
+
+from tutr._engine.models import (
+    Audience,
+    HelpResult,
+    ObjectiveProgress,
+    Position,
+    Progress,
+    QuizFeedback,
+    SessionView,
+)
+from tutr._engine.outcomes import check_outcomes, judgement_outcomes
+from tutr._storage.models import StoredView
+from tutr.course import CourseDefinition, LessonDefinition
+
+
+def current_lesson(
+    course: CourseDefinition, record: Mapping[str, Any]
+) -> LessonDefinition | None:
+    position = record["position"]
+    return next(
+        (item for item in course.lessons if position and item.id == position["lesson"]),
+        None,
+    )
+
+
+def terminal(record: Mapping[str, Any], lesson: LessonDefinition) -> bool:
+    return record["lessons"].get(lesson.id, {}).get("status") in {"passed", "skipped"}
+
+
+def steps(lesson: LessonDefinition) -> tuple[str, ...]:
+    return (
+        "goal",
+        *("build",) * ("Build" in lesson.sections),
+        *("calls",) * bool(lesson.calls),
+        *("check",) * bool(lesson.checks),
+        "review",
+        *("explain-back",) * (lesson.rubric is not None),
+    )
+
+
+def legal(course: CourseDefinition, record: Mapping[str, Any]) -> tuple[str, ...]:
+    if record["generation"] == 0:
+        return ("Start",)
+    if course.project and record["project"] is None:
+        return ("ChooseProject",)
+    lesson = current_lesson(course, record)
+    if lesson is None or terminal(record, lesson):
+        return (
+            ("Advance",)
+            if any(not terminal(record, item) for item in course.lessons)
+            else ()
+        )
+    step = record["position"]["step"]
+    result = ["Advance", "Skip"]
+    if step in {"build", "calls"} and lesson.calls:
+        result.extend(("PutCall", "AnswerCall"))
+    if step == "check":
+        result.append("RunCheck")
+    if step in {"review", "explain-back"}:
+        result.append("Revise")
+    if step == "explain-back":
+        result.append("ExplainBack")
+        # Leaving assessment returns to review before any project edits.
+    if step in {"build", "calls", "check", "review"}:
+        result.append("RequestHint")
+    if lesson.quiz:
+        result.append("AnswerQuiz")
+    return tuple(result)
+
+
+def render(
+    course: CourseDefinition,
+    stored: StoredView,
+    audience: Audience,
+    help: HelpResult | None = None,
+    quiz: QuizFeedback | None = None,
+    quiz_index: int = 0,
+) -> SessionView:
+    record = stored.record
+    lesson = current_lesson(course, record)
+    content: dict[str, str] = {}
+    feedback: dict[str, str | bool | int] = {}
+    if help is not None:
+        feedback["help"] = help.kind
+        if audience == "tutor" and help.hint is not None:
+            content["hint"] = help.hint
+        elif audience == "learner":
+            help = replace(help, hint=None)
+    if quiz is not None:
+        feedback.update(correct=quiz.correct, revisit=quiz.revisit)
+        if audience == "tutor" and quiz.explanation is not None:
+            content["quiz-why"] = quiz.explanation
+        elif audience == "learner":
+            quiz = replace(quiz, explanation=None)
+    position = None
+    if lesson is not None:
+        position = Position(lesson.id, record["position"]["step"])
+        content["Goal"] = lesson.sections["Goal"]
+        if audience == "tutor":
+            section = {"build": "Build", "explain-back": "Explain back"}.get(
+                position.step
+            )
+            if section and section in lesson.sections:
+                content[section] = lesson.sections[section]
+        if position.step in {"build", "calls"}:
+            for call in lesson.calls:
+                content["call-" + call.id] = call.ask
+        if quiz_index < len(lesson.quiz):
+            # Question selection is ephemeral; keys never enter a view.
+            question = lesson.quiz[quiz_index]
+            content[f"quiz-{quiz_index}"] = (
+                question.question + "\n" + "\n".join(question.options)
+            )
+    passed = tuple(
+        item.id
+        for item in course.lessons
+        if record["lessons"].get(item.id, {}).get("status") == "passed"
+    )
+    skipped = tuple(
+        item.id
+        for item in course.lessons
+        if record["lessons"].get(item.id, {}).get("status") == "skipped"
+    )
+    assurance = course.context.profile
+    progress = Progress(
+        passed,
+        skipped,
+        tuple(
+            ObjectiveProgress(item["id"], item["lesson"], item["evidence"], assurance)
+            for item in record["objectives"]
+        ),
+        len(course.lessons),
+        len(passed) + len(skipped) == len(course.lessons),
+        assurance,
+    )
+    return SessionView(
+        stored.revision,
+        course.context,
+        course.identity,
+        record["generation"],
+        position,
+        dict(content),
+        legal(course, record),
+        progress,
+        dict(feedback),
+        stored.findings,
+        checks=check_outcomes(course, record),
+        judgements=judgement_outcomes(course, record),
+        help=help,
+        quiz=quiz,
+    )

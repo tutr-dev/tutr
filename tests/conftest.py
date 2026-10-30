@@ -58,6 +58,8 @@ import sys
 import tutr
 import tutr.cli
 import tutr.course
+import tutr.host
+import tutr.session
 
 package = resources.files('tutr')
 contracts = package.joinpath('resources', 'contracts')

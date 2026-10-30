@@ -45,7 +45,7 @@ def check_installed(consumer):
     assert not set(installed["nonstdlib_imports"]).intersection(
         {"fastapi", "pydantic_ai", "openai", "anthropic"}
     )
-    assert installed["public"] == ["cli", "course"]
+    assert installed["public"] == ["cli", "course", "host", "session"]
     assert (
         installed["contract"]
         == "https://agentcourses.io/schemas/1.0.0/course.schema.json"
@@ -150,6 +150,18 @@ except CourseError as error:
     assert error.code == 'pin_conflict'
 else:
     raise AssertionError('profile changed for the same installation')
+from tutr.session import Session, Start, Advance
+from tutr.host import HostServices
+teaching = Session.open(current_workspace, 'minimal', HostServices())
+assert teaching.view().revision == 2
+assert teaching.view().context == context
+assert teaching.view().progress.objectives == ()
+assert teaching.view().checks == ()
+assert teaching.view().judgements == ()
+assert teaching.view().help is None
+assert teaching.view().quiz is None
+assert teaching.apply(Start(), expected_revision=0, request_key='start').revision == 1
+assert teaching.view().revision == 2
 assert not {'openai', 'anthropic', 'pydantic_ai', 'fastapi'} & sys.modules.keys()
 """,
     )

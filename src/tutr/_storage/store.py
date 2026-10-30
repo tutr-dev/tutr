@@ -33,7 +33,13 @@ from tutr._storage.events import LESSON_KINDS, encode, valid, writer_input
 from tutr._storage.journal import Journal, append_bytes, preserve_tail, read_journal
 from tutr._storage.models import Admission, Operation, StoredView, refuse
 from tutr._storage.replay import Replay
-from tutr.course import ContractContext, CourseDefinition, CourseError, Finding
+from tutr.course import (
+    ContractContext,
+    CourseDefinition,
+    CourseError,
+    Finding,
+    InstalledCourse,
+)
 
 KEY = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
@@ -45,7 +51,7 @@ class CourseStore:
     def __init__(self, root: Path, name: str) -> None:
         self.root = root
         self.name = name
-        self.directory = safe_path(root, f".agents/records/{name}")
+        self.directory: Path = safe_path(root, f".agents/records/{name}")
         self._findings: list[Finding] = []
 
     @classmethod
@@ -89,6 +95,38 @@ class CourseStore:
         with self._locked():
             replay, journal, _ = self._load()
             return self._view(replay, journal)
+
+    def history(self, *, expected_revision: int) -> tuple[dict[str, Any], ...]:
+        """Inspect bounded committed events at one validated projection revision."""
+        with self._locked():
+            _, journal, _ = self._load()
+            if (
+                type(expected_revision) is not int
+                or expected_revision != journal.revision
+            ):
+                refuse("stale_revision", "Read state again before inspecting history.")
+            return tuple(deepcopy(journal.events))
+
+    def request_outcome(self, request_key: str) -> StoredView | None:
+        """Return the original committed outcome, without redispatching a service."""
+        with self._locked():
+            replay, journal, admissions = self._load()
+            event = next(
+                (
+                    item
+                    for item in journal.events
+                    if item.get("_tutr", {}).get("request_key") == request_key
+                ),
+                None,
+            )
+            if event is None:
+                return None
+            data = {
+                key: value for key, value in event.items() if key not in {"at", "_tutr"}
+            }
+            return self._commit(
+                data, replay, journal, admissions, journal.revision, request_key
+            )
 
     def start(self, *, expected_revision: int, request_key: str) -> StoredView:
         with self._locked():
@@ -138,6 +176,104 @@ class CourseStore:
                 )
             return self._commit(
                 data, replay, journal, admissions, expected_revision, request_key
+            )
+
+    def check_request(self, request_key: str, *, expected_revision: int) -> None:
+        """Reject reserved or concurrently committed keys before host dispatch."""
+        if type(request_key) is not str or not KEY.fullmatch(request_key):
+            refuse("invalid_action", "Use an opaque bounded request key.")
+        with self._locked():
+            _, journal, admissions = self._load()
+            if (
+                type(expected_revision) is not int
+                or expected_revision != journal.revision
+            ):
+                refuse("stale_revision", "Read state before another action.")
+            if any(
+                item.get("_tutr", {}).get("request_key") == request_key
+                for item in journal.events
+            ):
+                refuse(
+                    "request_conflict", "Inspect the committed request before dispatch."
+                )
+            self._check_reservation(admissions, request_key)
+
+    @staticmethod
+    def _check_reservation(
+        admissions: Mapping[str, Any],
+        request_key: str,
+        admission: Admission | None = None,
+    ) -> None:
+        for occurrence, binding in admissions.items():
+            if not isinstance(binding, dict):
+                refuse("recovery_required", "Admission authority is malformed.")
+            bounded = cast(dict[str, Any], binding)
+            if bounded.get("request_key") == request_key and (
+                admission is None or occurrence != admission.occurrence
+            ):
+                refuse(
+                    "invalid_admission",
+                    "This key is reserved for an admitted operation; inspect state.",
+                )
+
+    def choose_project(
+        self,
+        installed: InstalledCourse,
+        *,
+        choice: str,
+        destination: str | None,
+        expected_revision: int,
+        request_key: str,
+    ) -> StoredView:
+        """Prepare and record one project while excluding competing writers."""
+        from tutr.course import prepare_project
+
+        with self._locked():
+            replay, journal, admissions = self._load()
+            if (
+                type(expected_revision) is not int
+                or expected_revision != journal.revision
+            ):
+                refuse("stale_revision", "Read state before preparing project files.")
+            if (
+                replay.course is None
+                or replay.record["project"] is not None
+                or installed.workspace != self.root
+                or installed.course.identity != replay.course.identity
+                or installed.course.context != replay.course.context
+            ):
+                refuse(
+                    "invalid_action", "The project selection is no longer applicable."
+                )
+            if type(request_key) is not str or not KEY.fullmatch(request_key):
+                refuse("invalid_action", "Use an opaque bounded request key.")
+            if any(
+                item.get("_tutr", {}).get("request_key") == request_key
+                for item in journal.events
+            ):
+                refuse(
+                    "request_conflict",
+                    "Inspect the committed request before preparing files.",
+                )
+            self._check_reservation(admissions, request_key)
+            prepared = prepare_project(
+                installed, choice=choice, destination=destination
+            )
+            project = {
+                "kind": prepared.kind,
+                "path": prepared.root.relative_to(self.root).as_posix(),
+            }
+            if prepared.source is not None:
+                project["source"] = prepared.source
+            if prepared.commit is not None:
+                project["commit"] = prepared.commit
+            return self._commit(
+                {"kind": "project-chosen", "project": project},
+                replay,
+                journal,
+                admissions,
+                expected_revision,
+                request_key,
             )
 
     def _installed_entry(self) -> dict[str, Any]:
@@ -451,6 +587,7 @@ class CourseStore:
             deepcopy(replay.record),
             tuple(self._findings),
             deepcopy(event),
+            course=replay.course,
         )
 
     def _commit(
@@ -461,6 +598,8 @@ class CourseStore:
         admissions: dict[str, Any],
         expected_revision: int,
         request_key: str,
+        *,
+        admission: Admission | None = None,
     ) -> StoredView:
         if type(request_key) is not str or not KEY.fullmatch(request_key):
             refuse("invalid_action", "Use an opaque bounded request key.")
@@ -492,6 +631,7 @@ class CourseStore:
                     event=event,
                     revision=event["_tutr"]["revision"],
                 )
+        self._check_reservation(admissions, request_key, admission)
         if type(expected_revision) is not int or expected_revision != journal.revision:
             refuse("stale_revision", "Read committed state before another mutation.")
         event = {
@@ -554,7 +694,13 @@ class CourseStore:
         return event
 
     def admit(
-        self, operation: Operation, *, lesson: str, target: str, expected_revision: int
+        self,
+        operation: Operation,
+        *,
+        lesson: str,
+        target: str,
+        expected_revision: int,
+        request_key: str | None = None,
     ) -> Admission:
         """Persist a random original binding before host dispatch; no private input."""
         with self._locked():
@@ -564,6 +710,17 @@ class CourseStore:
                 or expected_revision != journal.revision
             ):
                 refuse("stale_revision", "Read current state before admission.")
+            if request_key is not None:
+                if type(request_key) is not str or not KEY.fullmatch(request_key):
+                    refuse("invalid_action", "Use an opaque bounded request key.")
+                if any(
+                    binding.get("request_key") == request_key
+                    for binding in admissions.values()
+                ):
+                    refuse(
+                        "invalid_admission",
+                        "This operation key was already admitted; inspect state.",
+                    )
             if replay.record["profile"] != "host-attested":
                 refuse(
                     "unsupported_capability",
@@ -612,6 +769,8 @@ class CourseStore:
                 "profile": replay.course.context.profile,
                 "state": "pending",
             }
+            if request_key is not None:
+                admissions[occurrence]["request_key"] = request_key
             self._save_admissions(admissions)
             return Admission(occurrence)
 
@@ -642,7 +801,8 @@ class CourseStore:
                 )
             reserved = binding.get("request_key")
             if reserved is not None and (
-                reserved != request_key or binding.get("outcome") != dict(outcome)
+                reserved != request_key
+                or ("outcome" in binding and binding["outcome"] != dict(outcome))
             ):
                 refuse(
                     "invalid_admission"
@@ -671,7 +831,13 @@ class CourseStore:
             binding.update(request_key=request_key, outcome=dict(outcome))
             self._save_admissions(admissions)
             return self._commit(
-                data, replay, journal, admissions, binding["revision"], request_key
+                data,
+                replay,
+                journal,
+                admissions,
+                binding["revision"],
+                request_key,
+                admission=admission,
             )
 
     def _outcome(
@@ -688,13 +854,19 @@ class CourseStore:
         }
         marker = {"occurrence": admission.occurrence, "operation": operation}
         if operation == "call":
-            if set(outcome) != {"by"} or outcome["by"] not in {"learner", "tutor"}:
+            if (
+                set(outcome) != {"by"}
+                or type(outcome.get("by")) is not str
+                or outcome["by"] not in {"learner", "tutor", "unverified"}
+            ):
                 refuse(
                     "invalid_action",
-                    "A call outcome contains only learner/tutor attribution.",
+                    "A call outcome contains only bounded attribution.",
                 )
             data.update(kind="call-decided", call=binding["target"], by=outcome["by"])
-            if outcome["by"] == "learner":
+            if outcome["by"] == "unverified":
+                data.update(by="learner", provenance="unverified")
+            elif outcome["by"] == "learner":
                 data.update(provenance="host-attested", admission=marker)
         elif operation == "check":
             if set(outcome) - {"result", "evidence"} or "result" not in outcome:
@@ -812,6 +984,7 @@ class CourseStore:
                 or expected_revision != journal.revision
             ):
                 refuse("stale_revision", "Read committed state before upgrading.")
+            self._check_reservation(admissions, request_key)
             retain_target(self.root, self.name, course, resolved, entry)
             return self._commit(
                 data, replay, journal, admissions, expected_revision, request_key
