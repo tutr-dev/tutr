@@ -1,0 +1,692 @@
+"""Profile-aware teaching through typed actions and durable course storage.
+
+Host reports assume honest attribution. This API cannot authenticate humans or
+provide the optional protected profile. Private submissions are single use.
+"""
+
+import secrets
+from collections.abc import Callable
+from os import PathLike
+from typing import Any, TypeVar
+
+from tutr._engine.help import help_result
+from tutr._engine.models import (
+    Action,
+    Advance,
+    AnswerCall,
+    AnswerQuiz,
+    Audience,
+    CheckOutcome,
+    ChooseProject,
+    ExplainBack,
+    HelpResult,
+    JudgementOutcome,
+    ObjectiveProgress,
+    Position,
+    Progress,
+    PutCall,
+    QuizFeedback,
+    RequestHint,
+    Revise,
+    RunCheck,
+    SessionView,
+    Skip,
+    Start,
+)
+from tutr._engine.views import current_lesson, legal, render, steps, terminal
+from tutr._storage import CourseStore
+from tutr._storage.models import Admission, StoredView, refuse
+from tutr.course import (
+    HOST_ATTESTED_RC1,
+    CourseError,
+    Finding,
+    InstalledCourse,
+    LessonDefinition,
+    open_installed_course,
+)
+from tutr.host import (
+    Binding,
+    CallReport,
+    CallRequest,
+    CheckReport,
+    CheckRequest,
+    GateReport,
+    GateRequest,
+    HostServices,
+    JudgementReport,
+    JudgementRequest,
+)
+
+__all__ = [
+    "Session",
+    "Action",
+    "Advance",
+    "AnswerCall",
+    "AnswerQuiz",
+    "Audience",
+    "ChooseProject",
+    "CheckOutcome",
+    "JudgementOutcome",
+    "HelpResult",
+    "QuizFeedback",
+    "ExplainBack",
+    "ObjectiveProgress",
+    "Position",
+    "Progress",
+    "PutCall",
+    "RequestHint",
+    "Revise",
+    "RunCheck",
+    "SessionView",
+    "Skip",
+    "Start",
+]
+
+Report = TypeVar("Report")
+
+
+class Session:
+    """One installed course; open resumes authoritative committed history."""
+
+    def __init__(
+        self, installed: InstalledCourse, store: CourseStore, host: HostServices
+    ) -> None:
+        self._installed = installed
+        self._store = store
+        self._host = host
+        self._ephemeral_keys: set[str] = set()
+        self._help: HelpResult | None = None
+        self._quiz_feedback: QuizFeedback | None = None
+        self._quiz_context: tuple[str, int, str] | None = None
+        self._quiz_cursors: dict[tuple[str, int, str], int] = {}
+
+    @classmethod
+    def open(
+        cls,
+        workspace: str | PathLike[str],
+        course: str,
+        host: HostServices | None = None,
+    ) -> "Session":
+        if type(course) is not str or (
+            host is not None and type(host) is not HostServices
+        ):
+            refuse(
+                "invalid_action",
+                "Use an installed course name and typed host services.",
+            )
+        installed = open_installed_course(course, workspace=workspace)
+        store = CourseStore.open(workspace, course)
+        store.resume()
+        return cls(installed, store, host or HostServices())
+
+    def view(self, *, audience: Audience = "learner") -> SessionView:
+        if type(audience) is not str or audience not in {"learner", "tutor"}:
+            refuse("invalid_action", "Select a declared audience.")
+        stored = self._read()
+        return self._render(stored, audience)
+
+    def _render(self, stored: StoredView, audience: Audience) -> SessionView:
+        course = stored.course or self._installed.course
+        position = stored.record["position"]
+        context = (
+            (course.identity, stored.record["generation"], position["lesson"])
+            if position
+            else None
+        )
+        quiz = self._quiz_feedback if context == self._quiz_context else None
+        return render(
+            course,
+            stored,
+            audience,
+            self._help,
+            quiz,
+            quiz_index=self._quiz_cursor(stored),
+        )
+
+    def apply(
+        self, action: Action, *, expected_revision: int, request_key: str
+    ) -> SessionView:
+        from tutr._storage.store import KEY
+
+        if type(request_key) is not str or not KEY.fullmatch(request_key):
+            refuse("invalid_action", "Use an opaque bounded request key.")
+        if type(action) not in {
+            Start,
+            ChooseProject,
+            Advance,
+            Skip,
+            Revise,
+            PutCall,
+            AnswerCall,
+            RequestHint,
+            AnswerQuiz,
+            RunCheck,
+            ExplainBack,
+        }:
+            refuse("invalid_action", "Use a typed teaching action.")
+        self._validate_action(action)
+        stored = self._read()
+        retried = self._retry(action, expected_revision, request_key, stored.revision)
+        if retried is not None:
+            self._help = None
+            self._quiz_feedback = None
+            if isinstance(action, RequestHint):
+                self._help = help_result(
+                    retried.course or self._installed.course, retried, action.level
+                )
+            return self._render(retried, "learner")
+        self._require_profile()
+        if type(expected_revision) is not int or expected_revision != stored.revision:
+            refuse("stale_revision", "Read committed state before another action.")
+        self._store.check_request(request_key, expected_revision=stored.revision)
+        if type(action).__name__ not in legal(self._installed.course, stored.record):
+            refuse("invalid_action", "The action is not legal at this position.")
+        self._help = None
+        self._quiz_feedback = None
+        result = self._apply(action, stored, request_key)
+        return self._render(result, "learner")
+
+    @staticmethod
+    def _validate_action(action: Action) -> None:
+        if isinstance(action, RequestHint) and (
+            type(action.level) is not int or action.level < 1
+        ):
+            refuse("invalid_action", "Use a positive integer help level.")
+        if (
+            isinstance(action, (PutCall, AnswerCall))
+            and type(action.call_id) is not str
+        ):
+            refuse("invalid_action", "Use a declared call identifier.")
+        if isinstance(action, RunCheck) and type(action.check_id) is not str:
+            refuse("invalid_action", "Use a declared check identifier.")
+        if isinstance(action, ChooseProject) and (
+            type(action.choice) is not str
+            or (action.destination is not None and type(action.destination) is not str)
+        ):
+            refuse(
+                "invalid_action", "Use declared project options and a relative path."
+            )
+
+    def _retry(
+        self, action: Action, revision: int, key: str, current_revision: int
+    ) -> StoredView | None:
+        events = self._store.history(expected_revision=current_revision)
+        event = next(
+            (
+                item
+                for item in events
+                if item.get("_tutr", {}).get("request_key") == key
+            ),
+            None,
+        )
+        if event is None:
+            if key in self._ephemeral_keys:
+                refuse(
+                    "invalid_admission",
+                    "Private replies are single use; read current state.",
+                )
+            return None
+        if isinstance(action, (AnswerCall, ExplainBack, AnswerQuiz)):
+            refuse(
+                "invalid_admission",
+                "Private replies are single use; inspect committed state.",
+            )
+        kind = event["kind"]
+        previous_step = None
+        for previous in events:
+            if previous is event:
+                break
+            if previous.get("lesson") == event.get("lesson") and previous.get(
+                "generation"
+            ) == event.get("generation"):
+                if previous["kind"] == "lesson-started":
+                    previous_step = "goal"
+                elif previous["kind"] == "step-entered":
+                    previous_step = previous["step"]
+        was_revision = (
+            kind == "step-entered"
+            and previous_step in {"review", "explain-back"}
+            and event["step"] != "explain-back"
+        )
+        matches = (
+            isinstance(action, Start)
+            and kind == "course-started"
+            or isinstance(action, Advance)
+            and kind in {"lesson-started", "step-entered", "lesson-completed"}
+            and not was_revision
+            or isinstance(action, Revise)
+            and kind == "step-entered"
+            and was_revision
+            or isinstance(action, Skip)
+            and kind == "lesson-skipped"
+            or isinstance(action, PutCall)
+            and kind == "call-put"
+            and event["call"] == action.call_id
+            or isinstance(action, RunCheck)
+            and kind == "check-run"
+            and event["check"] == action.check_id
+            or isinstance(action, RequestHint)
+            and kind == "hint-given"
+            and self._hint_level(event, events) == action.level
+        )
+        if isinstance(action, ChooseProject) and kind == "project-chosen":
+            project = event["project"]
+            matches = self._project_retry_matches(action, project)
+
+        if not matches:
+            refuse("request_conflict", "The key already names another action.")
+        return self._store.request_outcome(key)
+
+    def _project_retry_matches(
+        self, action: ChooseProject, project: dict[str, Any]
+    ) -> bool:
+        from tutr._course.prepare import destination_path
+
+        selected = (
+            project["kind"]
+            if project["kind"] in {"own", "starter"}
+            else project.get("source")
+        )
+        default = "." if action.choice == "own" else self._store.name
+        destination = action.destination if action.destination is not None else default
+        if project["kind"] == "git":
+            _, _, folder = action.choice.partition("#")
+            if folder:
+                destination += "/" + folder
+        try:
+            effective = destination_path(
+                self._installed, destination, "req-project-source"
+            )
+        except CourseError:
+            return False
+        return (
+            selected == action.choice
+            and project["path"]
+            == effective.relative_to(self._installed.workspace).as_posix()
+        )
+
+    def _read(self) -> StoredView:
+        stored = self._store.read()
+        if stored.record["snapshot"] is not None and (
+            stored.record["snapshot"] != self._installed.course.identity
+            or stored.record["profile"] != self._installed.course.context.profile
+            or stored.record["contract_revision"]
+            != self._installed.course.context.contract_revision
+        ):
+            refuse(
+                "invalid_context", "The active definition changed. Reopen the session."
+            )
+        return stored
+
+    def _quiz_cursor(self, stored: StoredView) -> int:
+        position = stored.record["position"]
+        if position is None:
+            return 0
+        return self._quiz_cursors.get(
+            (
+                (stored.course or self._installed.course).identity,
+                stored.record["generation"],
+                position["lesson"],
+            ),
+            0,
+        )
+
+    @staticmethod
+    def _hint_level(event: dict[str, Any], events: tuple[dict[str, Any], ...]) -> int:
+        count = 0
+        for item in events:
+            if (
+                item["kind"] == "hint-given"
+                and item.get("lesson") == event["lesson"]
+                and item.get("generation") == event["generation"]
+            ):
+                count += 1
+            if item is event:
+                return count
+        return count
+
+    def _append(self, data: dict[str, Any], stored: StoredView, key: str) -> StoredView:
+        return self._store.append(
+            data, expected_revision=stored.revision, request_key=key
+        )
+
+    def _apply(self, action: Action, stored: StoredView, key: str) -> StoredView:
+        if isinstance(action, Start):
+            self._require_profile()
+            return self._store.start(expected_revision=stored.revision, request_key=key)
+        if isinstance(action, ChooseProject):
+            self._gate(stored, "project")
+            return self._store.choose_project(
+                self._installed,
+                choice=action.choice,
+                destination=action.destination,
+                expected_revision=stored.revision,
+                request_key=key,
+            )
+        lesson = current_lesson(self._installed.course, stored.record)
+        if isinstance(action, Advance):
+            return self._advance(stored, lesson, key)
+        if lesson is None:
+            refuse("invalid_action", "Start a lesson first.")
+        if isinstance(action, Revise):
+            self._gate(stored, "revise")
+            step = next(
+                (item for item in steps(lesson) if item in {"build", "calls", "check"}),
+                "goal",
+            )
+            return self._append(
+                {"kind": "step-entered", "lesson": lesson.id, "step": step}, stored, key
+            )
+        if isinstance(action, Skip):
+            self._gate(stored, "skip")
+            return self._append(
+                {"kind": "lesson-skipped", "lesson": lesson.id}, stored, key
+            )
+        if isinstance(action, PutCall):
+            if action.call_id not in {call.id for call in lesson.calls}:
+                refuse("invalid_action", "The call is undeclared.")
+            return self._append(
+                {"kind": "call-put", "lesson": lesson.id, "call": action.call_id},
+                stored,
+                key,
+            )
+        if isinstance(action, RequestHint):
+            return self._give_help(action, lesson, stored, key)
+        if isinstance(action, AnswerQuiz):
+            return self._quiz(action, lesson, stored, key)
+        return self._evidence(action, lesson, stored, key)
+
+    def _require_profile(self) -> None:
+        if self._installed.course.context != HOST_ATTESTED_RC1:
+            refuse(
+                "unsupported_capability",
+                "No protected authority is configured. "
+                "Retained interpretation is unchanged.",
+            )
+
+    def _binding(
+        self, stored: StoredView, operation: str, target: str, occurrence: str
+    ) -> Binding:
+        position = stored.record["position"]
+        return Binding(
+            self._store.name,
+            self._installed.course.identity,
+            stored.record["generation"],
+            position["lesson"] if position else "",
+            operation,
+            target,
+            stored.revision,
+            occurrence,
+            self._installed.course.context,
+        )
+
+    @staticmethod
+    def _invoke(callback: Callable[[], Report]) -> Report:
+        try:
+            return callback()
+        except Exception:
+            # Third-party host failures may contain private input. Never relay them.
+            raise CourseError(
+                "host_error",
+                Finding(
+                    "host-service-failed",
+                    "host",
+                    "The host service failed. Inspect committed state before retrying.",
+                ),
+            ) from None
+
+    def _gate(self, stored: StoredView, gate: str) -> None:
+        self._require_profile()
+        service = self._host.learner_input
+        if service is None:
+            refuse("unsupported_capability", "Learner-input reporting is unavailable.")
+        binding = self._binding(stored, "gate", gate, secrets.token_urlsafe(24))
+        report = self._invoke(lambda: service.confirm_gate(GateRequest(binding, gate)))
+        if (
+            type(report) is not GateReport
+            or type(report.binding) is not Binding
+            or report.binding != binding
+            or report.by != "learner"
+        ):
+            refuse(
+                "invalid_action",
+                "The host did not report learner readiness for this gate.",
+            )
+        if self._store.read().revision != stored.revision:
+            refuse("stale_revision", "State changed while waiting for learner input.")
+
+    def _advance(
+        self, stored: StoredView, lesson: LessonDefinition | None, key: str
+    ) -> StoredView:
+        if lesson is None or terminal(stored.record, lesson):
+            next_lesson = next(
+                (
+                    item
+                    for item in self._installed.course.lessons
+                    if not terminal(stored.record, item)
+                ),
+                None,
+            )
+            if next_lesson is None:
+                refuse("invalid_action", "The course has finished.")
+            return self._append(
+                {"kind": "lesson-started", "lesson": next_lesson.id}, stored, key
+            )
+        step = stored.record["position"]["step"]
+        if step in {"goal", "review"}:
+            self._gate(stored, step)
+        sequence = steps(lesson)
+        index = sequence.index(step)
+        if index + 1 == len(sequence):
+            kind, extra = "lesson-completed", {}
+        else:
+            next_step = sequence[index + 1]
+            if next_step == "explain-back":
+                self._gate(stored, "explain-back")
+            kind, extra = "step-entered", {"step": next_step}
+        return self._append({"kind": kind, "lesson": lesson.id, **extra}, stored, key)
+
+    def _give_help(
+        self,
+        action: RequestHint,
+        lesson: LessonDefinition,
+        stored: StoredView,
+        key: str,
+    ) -> StoredView:
+        from tutr._course.parse import MARKDOWN, list_items
+
+        hints = list_items(
+            MARKDOWN.parse(lesson.sections.get("Hints", "")), ordered=True
+        )
+        count = sum(
+            item["kind"] == "hint-given"
+            and item.get("lesson") == lesson.id
+            and item.get("generation") == stored.record["generation"]
+            for item in self._store.history(expected_revision=stored.revision)
+        )
+        if type(action.level) is not int or action.level != count + 1:
+            refuse("invalid_action", "Request the next help level explicitly.")
+        self._gate(
+            stored,
+            "hint"
+            if count < len(hints)
+            else "reteach"
+            if count == len(hints)
+            else "worked-example",
+        )
+        result = self._append({"kind": "hint-given", "lesson": lesson.id}, stored, key)
+        self._help = help_result(self._installed.course, result, action.level)
+        return result
+
+    def _quiz(
+        self, action: AnswerQuiz, lesson: LessonDefinition, stored: StoredView, key: str
+    ) -> StoredView:
+        if type(action.question) is not int or not 0 <= action.question < len(
+            lesson.quiz
+        ):
+            refuse("invalid_action", "Select a declared quiz question.")
+        if action.question != self._quiz_cursor(stored):
+            refuse("invalid_action", "Answer the current quiz question first.")
+        question = lesson.quiz[action.question]
+        if type(action.answer) is not int or not 0 <= action.answer < len(
+            question.options
+        ):
+            refuse("invalid_action", "Select a declared quiz option.")
+        self._ephemeral_keys.add(key)
+        correct = action.answer == question.answer
+        self._quiz_feedback = QuizFeedback(
+            lesson.id, action.question, correct, not correct, question.why
+        )
+        self._quiz_context = (
+            self._installed.course.identity,
+            stored.record["generation"],
+            lesson.id,
+        )
+        self._quiz_cursors[
+            (self._installed.course.identity, stored.record["generation"], lesson.id)
+        ] = action.question + 1
+        return stored
+
+    def _evidence(
+        self, action: Action, lesson: LessonDefinition, stored: StoredView, key: str
+    ) -> StoredView:
+        self._require_profile()
+        if isinstance(action, AnswerCall):
+            return self._call(action, lesson, stored, key)
+        if isinstance(action, RunCheck):
+            return self._check(action, lesson, stored, key)
+        if isinstance(action, ExplainBack):
+            return self._explain(action, lesson, stored, key)
+        refuse("invalid_action", "Use a declared operation.")
+
+    def _admit(
+        self,
+        stored: StoredView,
+        operation: str,
+        lesson: LessonDefinition,
+        target: str,
+        request_key: str,
+    ) -> tuple[Admission, Binding]:
+        from typing import cast
+
+        from tutr._storage.models import Operation
+
+        admission = self._store.admit(
+            cast(Operation, operation),
+            lesson=lesson.id,
+            target=target,
+            expected_revision=stored.revision,
+            request_key=request_key,
+        )
+        return admission, self._binding(stored, operation, target, admission.occurrence)
+
+    def _call(
+        self, action: AnswerCall, lesson: LessonDefinition, stored: StoredView, key: str
+    ) -> StoredView:
+        service = self._host.learner_input
+        if service is None:
+            refuse("unsupported_capability", "Learner-input reporting is unavailable.")
+        call = next((item for item in lesson.calls if item.id == action.call_id), None)
+        if call is None or type(action.reply) is not str or not action.reply.strip():
+            refuse("invalid_action", "Supply a private reply to a declared open call.")
+        admission, binding = self._admit(stored, "call", lesson, action.call_id, key)
+        self._ephemeral_keys.add(key)
+        report = self._invoke(
+            lambda: service.report_call(CallRequest(binding, call, action.reply))
+        )
+        if (
+            type(report) is not CallReport
+            or type(report.binding) is not Binding
+            or report.binding != binding
+            or type(report.by) is not str
+            or report.by not in {"learner", "tutor", "declined", "unverified"}
+        ):
+            refuse(
+                "invalid_admission", "The call report does not match this operation."
+            )
+        if report.by == "declined":
+            refuse("invalid_action", "The learner declined the call.")
+        return self._store.submit(admission, {"by": report.by}, request_key=key)
+
+    def _check(
+        self, action: RunCheck, lesson: LessonDefinition, stored: StoredView, key: str
+    ) -> StoredView:
+        service = self._host.evidence
+        if service is None:
+            refuse(
+                "unsupported_capability",
+                "Evidence reporting is unavailable; no command was run.",
+            )
+        check = next(
+            (item for item in lesson.checks if item.id == action.check_id), None
+        )
+        if check is None:
+            refuse("invalid_action", "The check is undeclared.")
+        self._gate(stored, "check")
+        admission, binding = self._admit(stored, "check", lesson, check.id, key)
+        report = self._invoke(
+            lambda: service.report_check(CheckRequest(binding, check))
+        )
+        if (
+            type(report) is not CheckReport
+            or type(report.binding) is not Binding
+            or report.binding != binding
+            or type(report.result) is not str
+            or report.result not in {"pass", "fail", "error", "not-run"}
+            or type(report.evidence) not in {str, type(None)}
+            or (
+                report.result in {"pass", "fail"}
+                and report.evidence
+                != ("observed" if check.kind == "observe" else "checked")
+            )
+            or (report.result in {"error", "not-run"} and report.evidence is not None)
+        ):
+            refuse(
+                "invalid_admission",
+                "The evidence report does not match this operation.",
+            )
+        outcome: dict[str, Any] = {"result": report.result}
+        if report.evidence is not None:
+            outcome["evidence"] = report.evidence
+        return self._store.submit(admission, outcome, request_key=key)
+
+    def _explain(
+        self,
+        action: ExplainBack,
+        lesson: LessonDefinition,
+        stored: StoredView,
+        key: str,
+    ) -> StoredView:
+        service, rubric = self._host.judgement, lesson.rubric
+        if service is None or rubric is None:
+            refuse("unsupported_capability", "Rubric judgement is unavailable.")
+        if type(action.submission) is not str or not action.submission.strip():
+            refuse("invalid_action", "Supply an ephemeral explain-back submission.")
+        if any(
+            stored.record["lessons"][lesson.id]
+            .get("checks", {})
+            .get(check.id, {})
+            .get("last")
+            != "pass"
+            for check in lesson.checks
+            if check.required
+        ):
+            refuse("invalid_action", "Required checks must pass before judgement.")
+        admission, binding = self._admit(stored, "explain", lesson, "explain-back", key)
+        self._ephemeral_keys.add(key)
+        report = self._invoke(
+            lambda: service.judge(JudgementRequest(binding, rubric, action.submission))
+        )
+        if (
+            type(report) is not JudgementReport
+            or type(report.binding) is not Binding
+            or report.binding != binding
+            or type(report.met) is not int
+            or type(report.of) is not int
+            or report.of != len(rubric.criteria)
+            or not 0 <= report.met <= report.of
+        ):
+            refuse("invalid_admission", "The judgement does not match this operation.")
+        return self._store.submit(
+            admission, {"met": report.met, "of": report.of}, request_key=key
+        )

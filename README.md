@@ -1,6 +1,6 @@
 # Tutr
 
-Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders under an explicit contract context through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. Sessions, teaching and host qualification remain future work; this foundation is not a stable Tutr release.
+Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders under an explicit contract context through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. The SDK now provides durable history and typed teaching sessions. Learner CLI commands and host qualification remain future work; this is not a stable Tutr release.
 
 ## Install the foundation
 
@@ -53,7 +53,7 @@ Pass `HOST_ATTESTED_RC1` explicitly for the current recommended contract.
 It equals `ContractContext("1.0.0-rc.1", "host-attested-rc1")`.
 Its default policy is `host-attested`; select `"protected"` as the third argument for that installation policy.
 The frozen `course.context` discloses the selected candidate, revision and profile.
-Profile selection records policy only; this foundation implements no evidence settlement or protected authority.
+Reader and installation profile selection records policy only. The [teaching-session SDK](docs/sessions.md) derives settlement from required reported evidence; no protected authority is provided.
 Unknown or missing RC1 context raises `invalid_context` with `req-contract-context` before installation writes.
 Original stable `1.0.0` courses retain their original interpretation and may still omit context.
 Historical RC1 and RC2 interpretations are unsupported and refuse explicitly.
@@ -139,7 +139,7 @@ The selected profile cannot change on an individual preparation or repeated inst
 The lock and retained installation context must agree before interpreting the snapshot.
 Missing or unsupported retained context refuses with recovery advice.
 Stable installations retain their original lock and context bytes without relabelling.
-An identical install reuses the pin; changed content requires an explicit upgrade, which is not implemented yet.
+An identical install reuses the pin; changed content requires an explicit upgrade. Public upgrade preview and acceptance remain future work.
 Keep the existing editable project when resuming; preparation is a first-start operation and does not resume a session.
 Repeated starter or lesson preparation refuses existing files.
 
@@ -148,8 +148,12 @@ Invalid course content retains the reader's `invalid_course` findings.
 If publication fails, preserve the installation files for inspection; this API does not reconstruct unfinished transitions.
 Original parser context lives outside authored snapshots, in locally excluded installation metadata.
 These same-user files are installation facts, not protected provenance or learner confirmation.
-The SDK grants no learning credit and qualifies no host.
+These installation operations grant no learning credit and qualify no host.
 Installation currently supports local POSIX filesystems on macOS and Linux; network filesystems and Windows are unsupported.
+
+## Teaching sessions
+
+Use the [session SDK guide](docs/sessions.md) for typed actions, host reporting services, learner gates, truthful progress and recovery. The engine uses the same retained courses and durable records. The shell has no teaching commands yet.
 
 ## Strategy
 
