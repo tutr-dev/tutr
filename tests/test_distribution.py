@@ -129,6 +129,19 @@ retained = install_course(
 assert open_installed_course('minimal', workspace=current_workspace) == retained
 assert retained.course.context == context
 assert prepare_project(retained).kind == 'own'
+from filelock import UnixFileLock
+from tutr._storage import CourseStore
+assert UnixFileLock.__module__ == 'filelock._unix'
+store = CourseStore.open(current_workspace, 'minimal')
+started = store.start(expected_revision=0, request_key='start')
+assert started.record['profile'] == 'host-attested'
+assert started.record['generation'] == 1
+lesson = store.append({'kind': 'lesson-started', 'lesson': 'finish'},
+                     expected_revision=1, request_key='lesson')
+assert lesson.revision == 2
+assert CourseStore.open(current_workspace, 'minimal').read().record == lesson.record
+assert store.start(expected_revision=0, request_key='start').event == started.event
+
 try:
     protected = ContractContext('1.0.0-rc.1', 'host-attested-rc1', 'protected')
     install_course(Path('current/minimal'), workspace=current_workspace,
