@@ -492,8 +492,9 @@ class Session:
     ) -> StoredView:
         from tutr._course.parse import MARKDOWN, list_items
 
+        # Each item of any list in the section is a hint; prose may surround them.
         hints = list_items(
-            MARKDOWN.parse(lesson.sections.get("Hints", "")), ordered=True
+            MARKDOWN.parse(lesson.sections.get("Hints", "")), ordered=None
         )
         count = sum(
             item["kind"] == "hint-given"
