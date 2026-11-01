@@ -101,6 +101,36 @@ def test_missing_malformed_and_forged_projection_rebuilt_from_replay(tmp_path, d
     assert progress(workspace) == expected
 
 
+@pytest.mark.parametrize("where", ["workspace", "project"])
+def test_progress_tutr_never_wrote_is_kept_beside_the_projection_it_gives_way_to(
+    tmp_path, where
+):
+    workspace = tmp_path / "workspace"
+    (workspace / "app").mkdir(parents=True)
+    target = path(workspace if where == "workspace" else workspace / "app")
+    target.parent.mkdir(parents=True)
+    brought = b'{"spec":"0.1","lessons":{"intro":"done","make":"done"}}\n'
+    target.write_bytes(brought)
+    installed = install_course(FIXTURE, workspace=workspace)
+    store = CourseStore.open(workspace, "quickstart")
+    assert target.read_bytes() == brought
+    store.start(expected_revision=0, request_key="start")
+    store.choose_project(
+        installed,
+        choice="own",
+        destination="app",
+        expected_revision=1,
+        request_key="project",
+    )
+    # Later rewrites of Tutr's own projection keep no further copies.
+    put(store, {"kind": "lesson-started", "lesson": "intro"}, "lesson")
+    CourseStore.open(workspace, "quickstart")
+    assert progress(workspace)["lessons"] == {"intro": "in-progress"}
+    assert progress(target.parents[3]) == progress(workspace)
+    kept = [item for item in target.parent.iterdir() if item != target]
+    assert [item.read_bytes() for item in kept] == [brought]
+
+
 def test_historical_retry_never_rolls_back_portable_state(tmp_path):
     workspace, _, store = setup_store(tmp_path)
     put(store, {"kind": "lesson-started", "lesson": "intro"}, "lesson")

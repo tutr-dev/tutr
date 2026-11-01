@@ -1,5 +1,6 @@
 """Preflight and repair portable files from fully validated replay state."""
 
+import hashlib
 import json
 import os
 import secrets
@@ -8,15 +9,21 @@ from collections.abc import Callable, Generator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-from tutr._course.install import exclusion_plan, safe_path
+from tutr._course.install import (
+    SEARCH,
+    atomic_json,
+    exclusion_plan,
+    json_object,
+    safe_path,
+)
 from tutr._course.parse import SCHEMAS
 from tutr._storage.models import refuse
 from tutr._storage.progress import portable_progress
-from tutr.course import CourseDefinition
+from tutr.course import CourseDefinition, CourseError
 
 
 @dataclass(frozen=True)
@@ -70,12 +77,10 @@ def _existing_payload(root: Path, path: Path) -> bytes | None:
     """Read only through held no-follow directories and a no-follow file."""
     with ExitStack() as stack:
         try:
-            parent = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            parent = os.open(root, SEARCH | os.O_NOFOLLOW)
             stack.callback(os.close, parent)
             for part in path.parent.relative_to(root).parts:
-                parent = os.open(
-                    part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
-                )
+                parent = os.open(part, SEARCH | os.O_NOFOLLOW, dir_fd=parent)
                 stack.callback(os.close, parent)
             descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
         except FileNotFoundError:
@@ -86,7 +91,9 @@ def _existing_payload(root: Path, path: Path) -> bytes | None:
             return source.read()
 
 
-def atomic_progress(path: Path, value: object, *, root: Path) -> None:
+def atomic_progress(
+    path: Path, value: object, *, root: Path, keep: bytes | None = None
+) -> None:
     """Replace a derived file through held directories, never recreate a project."""
     project = path.parents[3]
     payload = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
@@ -120,6 +127,24 @@ def atomic_progress(path: Path, value: object, *, root: Path) -> None:
         else:
             if not stat.S_ISREG(existing.st_mode):
                 refuse("recovery_required", "Portable progress must be a regular file.")
+            if keep is not None:
+                # Keep progress Tutr did not write beside the projection replacing it.
+                digest = hashlib.sha256(keep).hexdigest()[:16]
+                kept = f"progress.preserved-{digest}.json"
+                try:
+                    os.link(
+                        path.name,
+                        kept,
+                        src_dir_fd=parent,
+                        dst_dir_fd=parent,
+                        follow_symlinks=False,
+                    )
+                except FileExistsError:
+                    if _existing_payload(root, path.with_name(kept)) != keep:
+                        refuse(
+                            "recovery_required",
+                            "Preserved portable progress differs; inspect it.",
+                        )
         temporary = ".tutr-progress-" + secrets.token_hex(12)
         descriptor = os.open(
             temporary,
@@ -140,6 +165,25 @@ def atomic_progress(path: Path, value: object, *, root: Path) -> None:
                 os.unlink(temporary, dir_fd=parent)
             except FileNotFoundError:
                 pass
+
+
+def _digest(payload: bytes) -> str:
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _written(ledger: Path) -> dict[str, str]:
+    """Read what Tutr wrote last; a damaged ledger only means more copies are kept."""
+    try:
+        value = json_object(ledger).get("written") if ledger.exists() else None
+    except CourseError:
+        value = None
+    if not isinstance(value, dict):
+        return {}
+    return {
+        key: digest
+        for key, digest in cast(dict[str, Any], value).items()
+        if isinstance(digest, str)
+    }
 
 
 def _progress_targets(root: Path, files: ProgressFiles | None) -> tuple[Path, ...]:
@@ -176,8 +220,24 @@ def progress_repair(
             payload = (
                 json.dumps(files.value, indent=2, ensure_ascii=False) + "\n"
             ).encode()
+            # Only bytes Tutr itself wrote at a path last may go without a copy.
+            name = files.value["course"]["name"]
+            ledger = safe_path(root, f".agents/records/{name}/progress-written.json")
+            written = _written(ledger)
+            latest = dict(written)
             for target in targets:
-                if _existing_payload(root, target) != payload:
-                    atomic_progress(target, files.value, root=root)
+                key = target.relative_to(root).as_posix()
+                existing = _existing_payload(root, target)
+                if existing != payload:
+                    owned = existing is None or _digest(existing) == written.get(key)
+                    atomic_progress(
+                        target,
+                        files.value,
+                        root=root,
+                        keep=None if owned else existing,
+                    )
+                latest[key] = _digest(payload)
+            if latest != written:
+                atomic_json(ledger, {"written": latest}, root=root)
 
         yield repair

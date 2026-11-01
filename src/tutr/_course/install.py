@@ -218,6 +218,11 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
 # Each edge retains the parent and the exact no-follow entry opened beneath it.
 _HeldEntry = tuple[int, str, int]
 
+# Walking a directory needs search permission only, never permission to list it.
+SEARCH: int = (
+    getattr(os, "O_PATH", getattr(os, "O_SEARCH", os.O_RDONLY)) | os.O_DIRECTORY
+)
+
 
 def _exclusion_refusal() -> NoReturn:
     error(
@@ -241,18 +246,21 @@ def _hold_entry(
     return descriptor
 
 
-def _hold_directory(path: Path, stack: ExitStack, edges: list[_HeldEntry]) -> int:
+def _hold_directory(
+    path: Path, stack: ExitStack, edges: list[_HeldEntry], *, last: int = SEARCH
+) -> int:
     # abspath removes lexical dot components without resolving symlink ancestors.
     absolute = Path(os.path.abspath(path))
-    descriptor = os.open(absolute.anchor, os.O_RDONLY | os.O_DIRECTORY)
+    descriptor = os.open(absolute.anchor, SEARCH)
     stack.callback(os.close, descriptor)
-    for part in absolute.parts[1:]:
+    parts = absolute.parts[1:]
+    for index, part in enumerate(parts):
         descriptor = _hold_entry(
             descriptor,
             part,
             stack,
             edges,
-            flags=os.O_RDONLY | os.O_DIRECTORY,
+            flags=last if index == len(parts) - 1 else SEARCH,
         )
     return descriptor
 
@@ -331,16 +339,39 @@ class _ExclusionUpdate:
     prefix: bytes
     info: int | None = None
     descriptor: int | None = None
+    writable: bool = False
 
-    def open_file(self, *, create: bool = False) -> None:
+    def open_file(self, *, create: bool = False, write: bool = False) -> None:
         assert self.info is not None
-        flags = os.O_RDWR | os.O_APPEND | os.O_NONBLOCK
+        # Ask for write access only once an entry is known to be missing.
+        write = write or create
+        flags = os.O_NONBLOCK | (os.O_RDWR | os.O_APPEND if write else os.O_RDONLY)
         if create:
             flags |= os.O_CREAT | os.O_EXCL
         self.descriptor = _hold_entry(
             self.info, "exclude", self.stack, self.edges, flags=flags
         )
+        self.writable = write
         _read_exclusion(self.descriptor)
+
+    def _missing(self) -> bytes:
+        assert self.descriptor is not None
+        current = _read_exclusion(self.descriptor)
+        additions = [
+            self.prefix + item
+            for item in (
+                b".agents/records/",
+                b".agents/course-snapshots/",
+                b".agents/course-installations/",
+                b".agents/courses.lock.mutex",
+                b".agents/courses/",
+            )
+            if self.prefix + item not in current.splitlines()
+        ]
+        if not additions:
+            return b""
+        payload = b"\n" if current and not current.endswith(b"\n") else b""
+        return payload + b"\n".join(additions) + b"\n"
 
     def apply(self) -> None:
         try:
@@ -369,23 +400,14 @@ class _ExclusionUpdate:
                 # Another held plan may have created this shared metadata suffix.
                 self.open_file()
         assert self.descriptor is not None
-        current = _read_exclusion(self.descriptor)
-        additions = [
-            self.prefix + item
-            for item in (
-                b".agents/records/",
-                b".agents/course-snapshots/",
-                b".agents/course-installations/",
-                b".agents/courses.lock.mutex",
-                b".agents/courses/",
-            )
-            if self.prefix + item not in current.splitlines()
-        ]
+        payload = self._missing()
+        if payload and not self.writable:
+            # The held read-only edge proves this reopens the same file.
+            self.open_file(write=True)
+            payload = self._missing()
         _verify_exclusion_entries(self.edges)
-        if not additions:
+        if not payload:
             return
-        payload = b"\n" if current and not current.endswith(b"\n") else b""
-        payload += b"\n".join(additions) + b"\n"
         while payload:
             count = os.write(self.descriptor, payload)
             if count == 0:
@@ -404,7 +426,10 @@ def _prepare_exclusions(root: Path, stack: ExitStack) -> Callable[[], None]:
     if destination is None:
         return lambda: None
     path, prefix = destination
-    metadata = _hold_directory(path.parent.parent, stack, edges)
+    # An append syncs the metadata directory, which needs a readable descriptor.
+    metadata = _hold_directory(
+        path.parent.parent, stack, edges, last=os.O_RDONLY | os.O_DIRECTORY
+    )
     update = _ExclusionUpdate(stack, edges, metadata, prefix)
     try:
         update.info = _hold_entry(

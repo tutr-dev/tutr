@@ -87,6 +87,44 @@ def test_session_recovery_refusal_preserves_every_derived_file_and_outside_bytes
     assert list(outside.iterdir()) == [marker]
 
 
+@pytest.mark.parametrize(
+    "case",
+    ["search-only-git", "search-only-plain", "read-only-exclude", "read-only-later"],
+)
+def test_restricted_workspaces_install_and_read_without_needless_access(tmp_path, case):
+    outer = tmp_path / "outer"
+    workspace = outer / "workspace"
+    workspace.mkdir(parents=True)
+    exclude = workspace / ".git/info/exclude"
+    if case != "search-only-plain":
+        subprocess.run(["git", "init", "-q", workspace], check=True)
+    if case == "read-only-exclude":
+        exclude.write_bytes(
+            exclude.read_bytes()
+            + b".agents/records/\n.agents/course-snapshots/\n"
+            + b".agents/course-installations/\n.agents/courses.lock.mutex\n"
+            + b".agents/courses/\n"
+        )
+        exclude.chmod(0o444)
+    if case.startswith("search-only"):
+        outer.chmod(0o311)
+    try:
+        install_course(FIXTURE, workspace=workspace)
+        Session.open(workspace, "quickstart").apply(
+            Start(), expected_revision=0, request_key="start"
+        )
+        if case == "read-only-later":
+            exclude.chmod(0o444)
+        before = exclude.read_bytes() if exclude.exists() else None
+        session = Session.open(workspace, "quickstart")
+        assert session.view().revision == 1
+        assert (exclude.read_bytes() if exclude.exists() else None) == before
+    finally:
+        outer.chmod(0o755)
+        if exclude.exists():
+            exclude.chmod(0o644)
+
+
 def test_session_recovery_repairs_both_projects_sharing_initially_absent_git_exclude(
     tmp_path,
 ):
