@@ -34,7 +34,24 @@ def observation_capabilities(host: HostServices) -> ObservationCapabilities | No
 
 
 def _excluded(path: Path, excluded: tuple[Path, ...]) -> bool:
-    return any(path.is_relative_to(root) for root in excluded)
+    """Match by spelling and by file identity: case-insensitive disks alias names."""
+    if any(path.is_relative_to(root) for root in excluded):
+        return True
+    roots: set[tuple[int, int]] = set()
+    for root in excluded:
+        try:
+            info = root.stat()
+        except OSError:
+            continue
+        roots.add((info.st_dev, info.st_ino))
+    for current in (path, *path.parents):
+        try:
+            info = current.stat()
+        except OSError:
+            continue
+        if (info.st_dev, info.st_ino) in roots:
+            return True
+    return False
 
 
 def _targets(
@@ -84,10 +101,12 @@ def _inspectable(request: ObservationRequest) -> bool:
             mode = path.lstat().st_mode
             if stat.S_ISDIR(mode):
                 for child in path.iterdir():
-                    if child.name in {".git", ".agents"} and not _excluded(
-                        child, excluded
-                    ):
-                        # These roots must be explicitly excluded before dispatch.
+                    if (
+                        child.name.casefold() in {".git", ".agents"}
+                        or _excluded(child, excluded)
+                    ) and child not in excluded:
+                        # These roots must be excluded, as spelt on disk, before
+                        # dispatch.
                         return False
                     pending.append(child)
             elif stat.S_ISREG(mode):

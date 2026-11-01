@@ -747,6 +747,35 @@ def test_direct_private_runtime_scope_is_not_dispatched(native):
     assert host.legacy == []
 
 
+@pytest.mark.parametrize(
+    ("native", "respell"),
+    [
+        ({"scope": ".AGENTS/records", "destination": "."}, None),
+        ({"scope": ".Agents", "destination": "."}, None),
+        ({"scope": ".GIT", "destination": "."}, None),
+        ({"scope": ".", "destination": "."}, (".agents", ".Agents")),
+        ({"scope": ".", "destination": "."}, (".git", ".Git")),
+    ],
+    indirect=["native"],
+)
+def test_case_variant_private_roots_are_not_dispatched(native, respell):
+    workspace, _, _, _, host, journey = native
+    subprocess.run(
+        ["git", "init", "--quiet", str(workspace)], check=True, capture_output=True
+    )
+    if respell is not None:
+        if not (workspace / respell[0].upper()).exists():
+            pytest.skip("On-disk respelling needs a case-insensitive file system.")
+        # Keep the private root, but store it under another spelling.
+        (workspace / respell[0]).rename(workspace / respell[1])
+    reach_check(journey)
+    view = journey.do(RunCheck("agent-readable"))
+    assert view.checks[0].result == "not-run"
+    assert view.checks[0].evidence is None
+    assert host.requests == []
+    assert host.reads == []
+
+
 @pytest.mark.parametrize("native", [{"scope": "."}], indirect=True)
 @pytest.mark.parametrize("file_count", [128, 129])
 def test_directory_file_limit_prevents_partial_passing_inspection(native, file_count):
