@@ -30,8 +30,8 @@ def outside_workspace(installed: InstalledCourse, target: Path) -> bool:
     """Whether a resolved path leaves the workspace or enters .git or .agents.
 
     Workspace containment stays exact, so another spelling of the workspace never
-    counts as inside it. Private names compare folded, because a case-insensitive
-    file system opens `.AGENTS` as `.agents`.
+    counts as inside it. Private names compare across letter case and characters
+    ignored by HFS+, which can otherwise alias `.git` or `.agents`.
     """
     return not target.is_relative_to(installed.workspace) or any(
         private_name(part) for part in target.relative_to(installed.workspace).parts
@@ -39,7 +39,7 @@ def outside_workspace(installed: InstalledCourse, target: Path) -> bool:
 
 
 def in_snapshot(installed: InstalledCourse, target: Path) -> bool:
-    """Whether a resolved path is in the retained snapshot, in any letter case."""
+    """Whether a resolved path can alias a path in the retained snapshot."""
     folder = [folded(part) for part in installed.snapshot.parts]
     return [folded(part) for part in target.parts[: len(folder)]] == folder
 

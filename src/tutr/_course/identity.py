@@ -11,6 +11,11 @@ from typing import Literal, Never
 
 from tutr.course import CourseError, Finding
 
+# HFS+ ignores these characters when comparing names, including private folders.
+_HFS_IGNORED = dict.fromkeys(
+    (*range(0x200C, 0x2010), *range(0x202A, 0x202F), *range(0x206A, 0x2070), 0xFEFF)
+)
+
 
 @dataclass(frozen=True)
 class Entry:
@@ -25,12 +30,16 @@ def refuse(code: str, path: str, message: str) -> Never:
 
 
 def folded(name: str) -> str:
-    """Fold a name the way a case-insensitive file system compares it."""
-    return unicodedata.normalize("NFC", name.casefold())
+    """Compare safety-sensitive names across case and HFS+ ignored characters.
+
+    This conservative comparison applies on every file system. Identity framing
+    keeps its separate portable case-collision rule and original path bytes.
+    """
+    return unicodedata.normalize("NFC", name.translate(_HFS_IGNORED).casefold())
 
 
 def excluded(path: str) -> bool:
-    # Case-insensitive file systems open `.GIT` as `.git`, so every spelling counts.
+    # Private folders stay excluded even when the file system ignores characters.
     parts = [folded(part) for part in path.split("/")]
     return any(p in {".git", ".ds_store"} for p in parts) or parts[0] in {
         ".agents",
@@ -39,7 +48,7 @@ def excluded(path: str) -> bool:
 
 
 def private_name(name: str) -> bool:
-    """Whether a path part names Git metadata or Tutr's state, in any letter case."""
+    """Whether a path part can alias Git metadata or Tutr's state."""
     return folded(name) in {".git", ".agents"}
 
 
