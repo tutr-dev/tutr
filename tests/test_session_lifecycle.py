@@ -159,9 +159,11 @@ def setup(tmp_path, request):
         path = source / f"learn/{lesson}/LESSON.md"
         path.write_text(path.read_text() + f"\n## Build\n\n{BUILD}\n")
     make = source / "learn/make/LESSON.md"
+    # Version 0.1 lets prose introduce the numbered hints.
+    intro = "Offer these in order.\n\n" * (getattr(request, "param", None) == "hints")
     make.write_text(
         make.read_text()
-        + "\n## Hints\n\n1. First bounded hint.\n2. Second bounded hint.\n"
+        + f"\n## Hints\n\n{intro}1. First bounded hint.\n2. Second bounded hint.\n"
         + "\n## Quiz\n\n1. Where does a tool belong?\n"
         + "   - The model\n   - The agent\n"
         + "2. What should a check protect?\n   - A behaviour\n   - A filename\n"
@@ -480,6 +482,7 @@ def test_call_must_be_put_before_a_report_can_attribute_it(setup):
     assert_private_absent(workspace, PRIVATE_REPLY)
 
 
+@pytest.mark.parametrize("setup", [None, "hints"], indirect=True)
 def test_hint_order_bounds_and_resume_never_create_attempts_or_ownership(setup):
     workspace, host, journey = setup
     journey.start()

@@ -169,7 +169,6 @@ def test_unknown_mismatched_forward_check_references(course, reference):
         "../../.agents/private.md",
         "tutor/rubric.md",
         "assets/secret.md",
-        "file:///etc/passwd",
     ],
 )
 def test_unsafe_links(course, target):
@@ -187,16 +186,17 @@ def test_unsafe_links(course, target):
     [
         "project:a.py#L0",
         "project:../a.py",
-        "project:a.py?x=y",
-        "project:a.py#L3-L2",
-        "project:a.py#L01",
-        "project:a%5Cb.py",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "ftp://example.com/a",
+        "https://user:secret@example.com/a",
     ],
 )
-def test_invalid_project_link_syntax(course, target):
+def test_links_with_a_scheme_are_not_relative_links(course, target):
+    # Version 0.1 checks relative links only, as its reference reader does.
     with (course / "learn/make/LESSON.md").open("a") as file:
-        file.write(f"\n[project]({target})\n")
-    refuses(course, "req-project-link")
+        file.write(f"\n[elsewhere]({target})\n")
+    assert open_course(course).lessons[1].id == "make"
 
 
 def test_unlisted_lesson_does_not_enter_the_declared_curriculum(course):
@@ -314,9 +314,6 @@ def test_catalogue_optional_authored_fields_only(course):
     [
         "%2Fetc/passwd",
         "%2e%2e/%2e%2e/%2e%2e/outside",
-        "javascript:alert(1)",
-        "ftp://example.com/a",
-        "https://user:secret@example.com/a",
         "assets/odd%FF.md",
     ],
 )
@@ -344,8 +341,13 @@ def test_directory_alias_cannot_expose_tutor_descendant(course):
     assets = course / "learn/finish/assets"
     assets.mkdir()
     (assets / "notes").symlink_to("../tutor", target_is_directory=True)
-    with (course / "learn/finish/LESSON.md").open("a") as file:
+    lesson = course / "learn/finish/LESSON.md"
+    # A link is judged by its own target, so a folder holding the alias is linkable.
+    with lesson.open("a") as file:
         file.write("\n[resources](assets)\n")
+    assert open_course(course).lessons[-1].id == "finish"
+    with lesson.open("a") as file:
+        file.write("\n[notes](assets/notes)\n")
     refuses(course, "req-course-links")
 
 
@@ -480,10 +482,11 @@ def test_curriculum_targets_decode_once_and_ids_follow_folder_names(course):
 
 
 @pytest.mark.parametrize("hints", ["Hints are prose.", "- First hint\n- Second hint"])
-def test_hints_are_an_ordered_list(course, hints):
+def test_hints_need_no_particular_shape(course, hints):
+    # Version 0.1 sets no validation rule for ## Hints.
     with (course / "learn/make/LESSON.md").open("a") as file:
         file.write(f"\n## Hints\n\n{hints}\n")
-    refuses(course, "req-hints")
+    assert "Hints" in open_course(course).lessons[1].sections
 
 
 def test_forward_reference_uses_published_governing_error(course):

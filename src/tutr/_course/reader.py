@@ -18,13 +18,11 @@ from tutr._course.declarations import (
 from tutr._course.identity import Entry, identity, refuse, snapshot
 from tutr._course.metadata import feedback_metadata
 from tutr._course.parse import (
-    MARKDOWN,
     Document,
     Tree,
     document,
     extensions,
     headings,
-    list_items,
     relative,
     validate,
 )
@@ -187,9 +185,11 @@ def lesson_definition(
     tree: Tree,
     ids: dict[str, set[str]],
     warnings: list[Finding],
+    course: str,
 ) -> LessonDefinition:
     meta = doc.metadata
-    lesson_id = PurePosixPath(path).parent.name
+    # A LESSON.md at the course root is a lesson in the course's own folder.
+    lesson_id = PurePosixPath(path).parent.name or course
     unique(ids["lesson"], lesson_id, "lesson", path)
     validate(meta, "lesson", path)
     warnings.extend(extensions(meta, "lesson", path))
@@ -198,10 +198,6 @@ def lesson_definition(
     checks = check_definitions(meta, lesson_id, path, ids, warnings)
     calls = call_definitions(meta, path, ids, warnings)
     objectives = objective_definitions(doc, checks, path, ids, warnings)
-    if "Hints" in doc.sections and not list_items(
-        MARKDOWN.parse(doc.sections["Hints"]), ordered=True
-    ):
-        refuse("req-hints", path, "Hints must be a numbered list.")
     if meta.get("stage") in {"practise", "build"} and not checks:
         warnings.append(
             warning("stage-without-check", path, "This stage usually has a check.")
@@ -263,12 +259,18 @@ def read_entries(
                 "missing-outcome", "COURSE.md", "A course should describe its outcome."
             )
         )
-    lesson_paths, phases = index_targets(course, tree)
+    lesson_paths, phases = index_targets(course, tree, name)
     for path in captured:
+        parts = path.split("/")
         if (
             PurePosixPath(path).name == "LESSON.md"
             and path not in lesson_paths
             and not tree.is_protected(path)
+            # Tutor and check fixture folders hold material, never lessons.
+            and "tutor" not in parts
+            and not any(
+                parts[i : i + 2] == ["checks", "fixtures"] for i in range(len(parts))
+            )
         ):
             warnings.append(
                 warning(
@@ -281,7 +283,9 @@ def read_entries(
         kind: set() for kind in ("lesson", "call", "objective", "check")
     }
     lessons = tuple(
-        lesson_definition(path, document(tree.text(path), path), tree, ids, warnings)
+        lesson_definition(
+            path, document(tree.text(path), path), tree, ids, warnings, name
+        )
         for path in lesson_paths
     )
     if lessons[-1].stage != "demonstrate":

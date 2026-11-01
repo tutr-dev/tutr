@@ -59,9 +59,10 @@ def rubric_for(
 def quiz_for(doc: Document, path: str, tree: Tree) -> tuple[QuizQuestion, ...]:
     if "Quiz" not in doc.sections:
         return ()
-    items = list_items(MARKDOWN.parse(doc.sections["Quiz"]), ordered=True)
+    # Each item of any list in the section is a question; prose may surround them.
+    items = list_items(MARKDOWN.parse(doc.sections["Quiz"]), ordered=None)
     if not items:
-        refuse("req-quiz", path, "Quiz must be an ordered list of questions.")
+        refuse("req-quiz", path, "Quiz needs a list of questions.")
     key_path = relative(path, "tutor/quiz.yaml")
     key = yaml_value(tree.text(key_path, path, "req-quiz"), key_path, "req-quiz")
     if not isinstance(key, list) or len(cast(list[Any], key)) != len(items):
