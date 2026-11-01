@@ -24,12 +24,23 @@ def refuse(code: str, path: str, message: str) -> Never:
     raise CourseError("invalid_course", Finding(code, path, message)) from None
 
 
+def folded(name: str) -> str:
+    """Fold a name the way a case-insensitive file system compares it."""
+    return unicodedata.normalize("NFC", name.casefold())
+
+
 def excluded(path: str) -> bool:
-    parts = path.split("/")
-    return any(p in {".git", ".DS_Store"} for p in parts) or parts[0] in {
+    # Case-insensitive file systems open `.GIT` as `.git`, so every spelling counts.
+    parts = [folded(part) for part in path.split("/")]
+    return any(p in {".git", ".ds_store"} for p in parts) or parts[0] in {
         ".agents",
         "_site",
     }
+
+
+def private_name(name: str) -> bool:
+    """Whether a path part names Git metadata or Tutr's state, in any letter case."""
+    return folded(name) in {".git", ".agents"}
 
 
 def valid_path(path: str) -> None:

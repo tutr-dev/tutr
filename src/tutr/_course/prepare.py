@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from tutr._course.copying import CopyPlan, copy_plan, write_copy
-from tutr._course.identity import identity, snapshot
+from tutr._course.identity import folded, identity, private_name, snapshot
 from tutr._course.install import open_installed
 from tutr._course.parse import Tree
 from tutr._course.sources import error, fetch_git
@@ -26,6 +26,24 @@ def installed_tree(installed: InstalledCourse) -> tuple[InstalledCourse, Tree]:
     return verified, Tree(entries)
 
 
+def outside_workspace(installed: InstalledCourse, target: Path) -> bool:
+    """Whether a resolved path leaves the workspace or enters .git or .agents.
+
+    Workspace containment stays exact, so another spelling of the workspace never
+    counts as inside it. Private names compare folded, because a case-insensitive
+    file system opens `.AGENTS` as `.agents`.
+    """
+    return not target.is_relative_to(installed.workspace) or any(
+        private_name(part) for part in target.relative_to(installed.workspace).parts
+    )
+
+
+def in_snapshot(installed: InstalledCourse, target: Path) -> bool:
+    """Whether a resolved path is in the retained snapshot, in any letter case."""
+    folder = [folded(part) for part in installed.snapshot.parts]
+    return [folded(part) for part in target.parts[: len(folder)]] == folder
+
+
 def destination_path(installed: InstalledCourse, value: str, code: str) -> Path:
     if value != "." and (
         not value
@@ -38,15 +56,13 @@ def destination_path(installed: InstalledCourse, value: str, code: str) -> Path:
         error("invalid_destination", code, "Use a workspace-relative project path.")
     try:
         target = (installed.workspace / value).resolve()
-        if not target.is_relative_to(installed.workspace) or target.is_relative_to(
-            installed.workspace / ".agents"
-        ):
+        if outside_workspace(installed, target):
             error(
                 "invalid_destination",
                 code,
                 "The destination must remain in the editable workspace.",
             )
-        if target.is_relative_to(installed.snapshot):
+        if in_snapshot(installed, target):
             error(
                 "invalid_destination",
                 code,
@@ -138,9 +154,7 @@ def lesson(
     if not selected.starter:
         return ()
     root = prepared.root.resolve()
-    if not root.is_relative_to(installed.workspace) or root.is_relative_to(
-        installed.workspace / ".agents"
-    ):
+    if outside_workspace(installed, root) or in_snapshot(installed, root):
         error(
             "invalid_destination",
             "req-starter-files",

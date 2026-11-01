@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from tutr._course.identity import private_name
 from tutr._course.parse import Tree
 from tutr._course.sources import error
 
@@ -84,6 +85,16 @@ def copy_plan(
                     "invalid_course", code, "Lesson starter selections must be files."
                 )
             visit(prefix + relative, relative, frozenset())
+    if any(
+        private_name(part)
+        for destination in (*files, *directories)
+        for part in destination.split("/")
+    ):
+        error(
+            "invalid_course",
+            code,
+            "Course files cannot be copied into .git or .agents folders.",
+        )
     return CopyPlan(files, frozenset(directories), frozenset(executables))
 
 
