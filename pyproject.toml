@@ -10,6 +10,18 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Education",
+    "Typing :: Typed",
+]
 dependencies = [
     "filelock==3.20.0",
     "jsonschema==4.26.0",
@@ -17,6 +29,12 @@ dependencies = [
     "referencing==0.37.0",
     "ruamel-yaml==0.19.1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/tutr-dev/tutr"
+Repository = "https://github.com/tutr-dev/tutr"
+Issues = "https://github.com/tutr-dev/tutr/issues"
+Changelog = "https://github.com/tutr-dev/tutr/blob/main/CHANGELOG.md"
 
 [project.scripts]
 tutr = "tutr.cli:main"
