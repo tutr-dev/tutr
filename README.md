@@ -1,8 +1,8 @@
 # Tutr
 
-Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains its typed SDK and CLI foundation, version `0.1.0.dev0`. The installed package reads and validates local Agent Courses folders using the Agent Courses 0.1 format through a typed SDK. It also provides command-line help and version output. The SDK also pins local and Git sources and prepares editable projects. The SDK now provides durable history, typed teaching sessions and permission-backed command checks. Learner CLI commands and host qualification remain future work; this is not a stable Tutr release.
+Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains Tutr SDK `0.1.0`, distributed as `tutr-dev`. It reads Agent Courses 0.1 folders, pins local and Git sources, prepares editable projects and provides durable teaching sessions with permission-backed command checks. The `tutr` command currently provides help and version output. Learner CLI commands and actual host qualification remain unfinished.
 
-## Install the foundation
+## Install the SDK
 
 Python 3.12 is the initial supported interpreter. Contributors use Python 3.12.11, Node 22.20.0 and uv 0.9.9.
 
@@ -12,16 +12,16 @@ Build a local wheel and source distribution:
 uv build --python 3.12.11
 ```
 
-Install the wheel into a Python 3.12 environment, then inspect the shell:
+Install the local wheel into a Python 3.12 environment, then inspect the shell:
 
 ```bash
-python -m pip install dist/tutr-0.1.0.dev0-py3-none-any.whl
+python -m pip install dist/tutr_dev-0.1.0-py3-none-any.whl
 tutr --help
 tutr --version
 python -m tutr --help
 ```
 
-Empty arguments display help. Unknown commands exit with usage and status two. The SDK exports `tutr.__version__: str`; `tutr.cli.main(argv)` accepts an argument sequence or `None` and returns an integer status.
+Empty arguments display help. Unknown commands exit with usage and status two. The distribution name is `tutr-dev`; the import and command remain `tutr`. The SDK exports `tutr.__version__: str`; `tutr.cli.main(argv)` accepts an argument sequence or `None` and returns an integer status.
 
 The course reader uses ruamel.yaml in safe pure-Python mode, markdown-it-py, jsonschema and referencing. Installation uses filelock with its native POSIX backend. Their tested versions and transitive dependencies are pinned in `uv.lock`. Host and embedding frameworks are not installed by this distribution. Node supports the development type checker and is not needed by installed Tutr. The SDK, CLI, public type marker and bundled help ship in one Apache-2.0 distribution. See [the licence](LICENSE).
 
@@ -84,7 +84,7 @@ A later read sees any changes to the local source; this operation does not insta
 
 The [bundled provenance](src/tutr/resources/contracts/0.1/PROVENANCE.json) records the upstream source and exact hashes.
 The data ships under the [Apache-2.0 licence](LICENSE).
-Published identity vectors and authored course examples test the implementation independently.
+Tutr-owned identity vectors and pinned Agent Courses 0.1 examples test the implementation independently.
 
 ## Install and prepare a course
 
@@ -108,7 +108,7 @@ print(project.root, copied)
 ```
 
 The installed course is retained under `.agents/course-snapshots/<digest>/<course>/`.
-The shareable `.agents/courses.lock` records its identity, version, source and selected Tutr policy.
+The shareable `.agents/courses.lock` records its identity, version, source and selected Tutr profile.
 Local paths never enter that lock.
 Git sources use `gh:owner/repo@tag#course` or `git+https://host/repo@tag#course`.
 Omit the revision to resolve the default branch once, or use a full commit.
@@ -133,7 +133,7 @@ Existing files are never replaced; a collision refuses the entire selected copy.
 A lesson without starter files returns an empty tuple.
 
 For later inspection, call `open_installed_course("minimal", workspace=workspace)`.
-It verifies retained bytes and original installation context without fetching a newer source.
+It verifies retained bytes and retained Tutr profile without fetching a newer source.
 The selected profile cannot change on an individual preparation or repeated installation.
 The lock and retained installation context must agree before interpreting the snapshot.
 Missing or unsupported retained context refuses with recovery advice.
@@ -145,7 +145,7 @@ Repeated starter or lesson preparation refuses existing files.
 Installation findings use `CourseError` with `invalid_source`, `source_unavailable`, `pin_conflict`, `choice_required`, `copy_conflict`, `invalid_destination` or `recovery_required`.
 Invalid course content retains the reader's `invalid_course` findings.
 If publication fails, preserve the installation files for inspection; this API does not reconstruct unfinished transitions.
-Original parser context lives outside authored snapshots, in locally excluded installation metadata.
+The retained Tutr profile lives outside authored snapshots, in locally excluded installation metadata.
 These same-user files are installation facts, not protected provenance or learner confirmation.
 These installation operations grant no learning credit and qualify no host.
 Installation currently supports local POSIX filesystems on macOS and Linux; network filesystems and Windows are unsupported.

@@ -4,10 +4,13 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
 
-def check_installed(consumer):
+
+def check_package(consumer):
     installed = consumer.inspect()
-    assert installed["version"] == installed["metadata_version"] == "0.1.0.dev0"
+    assert installed["version"] == installed["metadata_version"] == "0.1.0"
+    assert installed["distribution_name"] == "tutr-dev"
     assert installed["python"] == [3, 12, 11]
     assert Path(installed["file"]).is_relative_to(consumer.directory / "venv")
     assert installed["typed"] is True
@@ -32,13 +35,14 @@ def check_installed(consumer):
         for name in installed["distributions"]
     }
     assert {
-        "tutr",
+        "tutr-dev",
         "ruamel-yaml",
         "markdown-it-py",
         "jsonschema",
         "referencing",
         "filelock",
     } <= distributions
+    assert "tutr" not in distributions
     assert not distributions.intersection(
         {"fastapi", "pydantic-ai", "openai", "anthropic", "typer"}
     )
@@ -62,6 +66,18 @@ def check_installed(consumer):
         assert schema["$id"].startswith("https://tutr.dev/")
         assert "contract_revision" not in json.dumps(schema)
         assert "agentcourses" not in json.dumps(schema)
+    for command in ([consumer.console], [consumer.python, "-I", "-m", "tutr"]):
+        result = consumer.run(*command, "--version")
+        assert (result.returncode, result.stdout, result.stderr) == (0, "0.1.0\n", "")
+
+
+@pytest.mark.parametrize("kind", ["wheel", "sdist"])
+def test_clean_package_identity_dependencies_and_resources(consumers, kind):
+    check_package(consumers(kind, "package metadata or resource mismatch"))
+
+
+def check_installed(consumer):
+    check_package(consumer)
     current = consumer.directory / "current" / "minimal"
     if not current.exists():
         shutil.copytree(
@@ -72,14 +88,13 @@ def check_installed(consumer):
     course = consumer.directory / "minimal"
     if not course.exists():
         shutil.copytree(fixture, course)
-    for label, relative in (
-        ("stable", "examples/minimal"),
-        ("rc1", "host-attested-rc1/examples/minimal"),
-    ):
+    for label, old_format in (("stable", "1.0.0"), ("rc1", "1.0.0-rc.1")):
         obsolete = consumer.directory / "superseded" / label / "minimal"
         if not obsolete.exists():
-            shutil.copytree(
-                Path(__file__).parent / "fixtures/contracts" / relative, obsolete
+            shutil.copytree(Path(__file__).parent / "fixtures/tutr/minimal", obsolete)
+            entry = obsolete / "COURSE.md"
+            entry.write_text(
+                entry.read_text().replace('spec: "0.1"', f"format: {old_format}")
             )
     result = consumer.run(
         consumer.python,

@@ -1,0 +1,65 @@
+"""Release identity, complete fixture provenance and the shipped SDK example."""
+
+import hashlib
+import json
+import tomllib
+from pathlib import Path
+
+import tutr
+from tutr.course import open_course
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests/fixtures"
+
+
+def test_release_distribution_keeps_the_tutr_import_and_command():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert project["name"] == "tutr-dev"
+    assert project["version"] == tutr.__version__ == "0.1.0"
+    assert project["scripts"] == {"tutr": "tutr.cli:main"}
+
+
+def test_only_current_contract_fixtures_remain_with_complete_provenance():
+    contracts = FIXTURES / "contracts"
+    assert {p.name for p in contracts.iterdir()} == {"0.1"}
+    current = contracts / "0.1"
+    provenance = json.loads((current / "PROVENANCE.json").read_text())
+    assert provenance["repository"] == "https://github.com/agentcourses/agentcourses"
+    assert provenance["commit"] == "f61ac6b037b2e9537986aef12763184c3776f4c1"
+    assert {p.name for p in (current / "examples").iterdir()} == {
+        "minimal",
+        "build-an-agent",
+        "starter-project",
+    }
+    assert len(list((current / "conformance/cases").iterdir())) == 17
+    assert len(list((current / "schemas").iterdir())) == 5
+    actual = {
+        p.relative_to(current).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in current.rglob("*")
+        if p.is_file() and p.name != "PROVENANCE.json"
+    }
+    assert actual == provenance["files"]
+
+
+def test_identity_oracles_belong_to_tutr_and_preserve_unique_cases():
+    corpus = FIXTURES / "tutr/identity-vectors"
+    manifest = json.loads((corpus / "manifest.json").read_text())
+    assert manifest["identity"] == "tutr-identity-1"
+    assert manifest["algorithm"] == "sha256"
+    assert len(manifest["vectors"]) >= 45
+    assert len({v["case"] for v in manifest["vectors"]}) == len(manifest["vectors"])
+    assert all(
+        "expected_digest" in v or "expected_error" in v for v in manifest["vectors"]
+    )
+    for path in corpus.rglob("*"):
+        if path.is_file():
+            text = path.read_text()
+            assert "format: 1.0" not in text
+            assert "agent-courses-identity-1" not in text
+
+
+def test_shipped_minimal_example_reads_as_01_with_lesson_starter():
+    course = open_course(ROOT / "examples/minimal")
+    assert course.summary["spec"] == "0.1"
+    assert [lesson.id for lesson in course.lessons] == ["intro", "make", "finish"]
+    assert course.lessons[1].starter
