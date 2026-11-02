@@ -12,6 +12,7 @@ import pytest
 
 from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 from tutr.host import (
+    AssessmentModeReport,
     CallReport,
     CheckReport,
     GateReport,
@@ -59,7 +60,12 @@ class ReportingHost:
         self.during_check = None
 
     def services(self):
-        return HostServices(learner_input=self, evidence=self, judgement=self)
+        return HostServices(
+            learner_input=self, evidence=self, judgement=self, assessment_controls=self
+        )
+
+    def assessment_mode(self, request):
+        return AssessmentModeReport(request, request.mode != "leave", True)
 
     def confirm_gate(self, request):
         self.gates.append(request)

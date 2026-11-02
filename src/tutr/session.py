@@ -6,10 +6,22 @@ provide the optional protected profile. Private submissions are single use.
 
 import secrets
 from collections.abc import Callable
+from dataclasses import replace
 from os import PathLike
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
-from tutr._engine.checks import command_capabilities, command_request, execute_command
+from tutr._engine.assessment import (
+    assessment_mode,
+    observation_capabilities,
+    observation_request,
+    observe,
+)
+from tutr._engine.checks import (
+    command_capabilities,
+    command_request,
+    execute_command,
+    same_request,
+)
 from tutr._engine.help import help_result
 from tutr._engine.models import (
     Action,
@@ -46,6 +58,7 @@ from tutr.course import (
     open_installed_course,
 )
 from tutr.host import (
+    AssessmentModeRequest,
     Binding,
     CallReport,
     CallRequest,
@@ -118,7 +131,10 @@ class Session:
         installed = open_installed_course(course, workspace=workspace)
         store = CourseStore.open(workspace, course)
         store.resume()
-        return cls(installed, store, host or HostServices())
+        session = cls(installed, store, host or HostServices())
+        # A fresh occurrence cannot establish continuity after a restart.
+        session._assessment_ready(store.read())
+        return session
 
     def view(self, *, audience: Audience = "learner") -> SessionView:
         if type(audience) is not str or audience not in {"learner", "tutor"}:
@@ -135,7 +151,8 @@ class Session:
             else None
         )
         quiz = self._quiz_feedback if context == self._quiz_context else None
-        return render(
+        ready = self._assessment_ready(stored, strict=audience == "tutor")
+        view = render(
             course,
             stored,
             audience,
@@ -143,6 +160,17 @@ class Session:
             quiz,
             quiz_index=self._quiz_cursor(stored),
         )
+        if not ready:
+            return replace(
+                view,
+                content={k: v for k, v in view.content.items() if k != "Explain back"},
+                legal_actions=("Revise", "Skip"),
+                feedback={
+                    **view.feedback,
+                    "assessment": "Controls unavailable. Revise or skip.",
+                },
+            )
+        return view
 
     def apply(
         self, action: Action, *, expected_revision: int, request_key: str
@@ -276,7 +304,23 @@ class Session:
 
         if not matches:
             refuse("request_conflict", "The key already names another action.")
-        return self._store.request_outcome(key)
+        outcome = self._store.request_outcome(key)
+        if (
+            outcome is not None
+            and previous_step == "explain-back"
+            and kind in {"step-entered", "lesson-skipped", "lesson-completed"}
+            and not self._assessment_active(outcome)
+        ):
+            # Explicit retries also recover a committed departure whose release
+            # was interrupted, including after reopening the controller.
+            current = self._read()
+            if (
+                current.revision == outcome.revision
+                and self._same_assessment_context(current, outcome)
+                and not self._assessment_active(current)
+            ):
+                self._mode(current, "leave")
+        return outcome
 
     def _project_retry_matches(
         self, action: ChooseProject, project: dict[str, Any]
@@ -369,12 +413,12 @@ class Session:
                 (item for item in steps(lesson) if item in {"build", "calls", "check"}),
                 "goal",
             )
-            return self._append(
+            return self._transition(
                 {"kind": "step-entered", "lesson": lesson.id, "step": step}, stored, key
             )
         if isinstance(action, Skip):
             self._gate(stored, "skip")
-            return self._append(
+            return self._transition(
                 {"kind": "lesson-skipped", "lesson": lesson.id}, stored, key
             )
         if isinstance(action, PutCall):
@@ -440,7 +484,7 @@ class Session:
         if (
             type(report) is not GateReport
             or type(report.binding) is not Binding
-            or report.binding != binding
+            or not same_request(report.binding, binding)
             or report.by != "learner"
         ):
             refuse(
@@ -478,8 +522,13 @@ class Session:
             next_step = sequence[index + 1]
             if next_step == "explain-back":
                 self._gate(stored, "explain-back")
+                return self._enter_assessment(stored, lesson, key)
             kind, extra = "step-entered", {"step": next_step}
-        return self._append({"kind": kind, "lesson": lesson.id, **extra}, stored, key)
+        if self._assessment_active(stored):
+            self._mode(stored, "assert")
+        return self._transition(
+            {"kind": kind, "lesson": lesson.id, **extra}, stored, key
+        )
 
     def _give_help(
         self,
@@ -593,7 +642,7 @@ class Session:
         if (
             type(report) is not CallReport
             or type(report.binding) is not Binding
-            or report.binding != binding
+            or not same_request(report.binding, binding)
             or type(report.by) is not str
             or report.by not in {"learner", "tutor", "declined", "unverified"}
         ):
@@ -616,12 +665,21 @@ class Session:
             self._host.commands is not None
             or self._host.command_permissions is not None
         )
-        if (check.kind != "command" or not native) and self._host.evidence is None:
+        native_observation = (
+            check.kind == "observe" and self._host.observations is not None
+        )
+        if (
+            not native_observation
+            and (check.kind != "command" or not native)
+            and self._host.evidence is None
+        ):
             refuse(
                 "unsupported_capability",
                 "Evidence reporting is unavailable; no command was run.",
             )
         self._gate(stored, "check")
+        if native_observation:
+            return self._observation(check, lesson, stored, key)
         if check.kind == "command" and (
             self._host.commands is not None
             or self._host.command_permissions is not None
@@ -640,7 +698,7 @@ class Session:
         if (
             type(report) is not CheckReport
             or type(report.binding) is not Binding
-            or report.binding != binding
+            or not same_request(report.binding, binding)
             or type(report.result) is not str
             or report.result not in {"pass", "fail", "error", "not-run"}
             or type(report.evidence) not in {str, type(None)}
@@ -692,6 +750,144 @@ class Session:
             outcome["evidence"] = report.evidence
         return self._store.submit(admission, outcome, request_key=key)
 
+    def _observation(
+        self,
+        check: CheckDefinition,
+        lesson: LessonDefinition,
+        stored: StoredView,
+        key: str,
+    ) -> StoredView:
+        project = stored.record["project"]
+        if project is None:
+            refuse("invalid_action", "Choose an editable project before observation.")
+        controls = observation_capabilities(self._host)
+        admission, binding = self._admit(stored, "check", lesson, check.id, key)
+        request = (
+            observation_request(
+                self._installed, check, project["path"], binding, controls
+            )
+            if controls is not None
+            and controls.scope_contained
+            and controls.bounded_reads
+            else None
+        )
+        if request is None:
+            return self._store.submit(admission, {"result": "not-run"}, request_key=key)
+
+        def validate() -> None:
+            self._store.validate_admission(admission)
+            current = observation_request(
+                self._installed, check, project["path"], binding, request.capabilities
+            )
+            if not same_request(current, request):
+                refuse("invalid_admission", "The observation scope changed.")
+
+        report = observe(request, self._host, validate)
+        validate()
+        outcome: dict[str, Any] = {"result": report.result}
+        if report.evidence is not None:
+            outcome["evidence"] = report.evidence
+        return self._store.submit(admission, outcome, request_key=key)
+
+    def _assessment_active(self, stored: StoredView) -> bool:
+        position = stored.record["position"]
+        lesson = current_lesson(self._installed.course, stored.record)
+        return bool(
+            position
+            and position["step"] == "explain-back"
+            and lesson
+            and not terminal(stored.record, lesson)
+        )
+
+    @staticmethod
+    def _same_assessment_context(left: StoredView, right: StoredView) -> bool:
+        def context(stored: StoredView) -> tuple[object, ...]:
+            position, project = stored.record["position"], stored.record["project"]
+            return (
+                stored.record["snapshot"],
+                stored.record["generation"],
+                position["lesson"] if position else None,
+                project["path"] if project else None,
+            )
+
+        return same_request(context(left), context(right))
+
+    def _mode(
+        self, stored: StoredView, mode: Literal["enter", "assert", "leave"]
+    ) -> None:
+        current = self._read()
+        if current.revision != stored.revision:
+            refuse("stale_revision", "Read current state before assessment control.")
+        if mode == "leave" and self._assessment_active(current):
+            refuse("stale_revision", "An active assessment still needs its controls.")
+        project = stored.record["project"]
+        request = AssessmentModeRequest(
+            self._binding(
+                stored, "assessment", "explain-back", secrets.token_urlsafe(24)
+            ),
+            str(self._installed.workspace / project["path"]) if project else None,
+            mode,
+        )
+        assessment_mode(request, self._host)
+        current = self._read()
+        if current.revision != stored.revision:
+            refuse("stale_revision", "State changed during assessment control.")
+
+    def _assessment_ready(self, stored: StoredView, *, strict: bool = False) -> bool:
+        if not self._assessment_active(stored):
+            return True
+        if self._read().revision != stored.revision:
+            return False
+        try:
+            self._mode(stored, "assert")
+        except CourseError as error:
+            if strict:
+                raise
+            if error.code not in {
+                "unsupported_capability",
+                "host_error",
+                "invalid_admission",
+            }:
+                raise
+            return False
+        return True
+
+    def _enter_assessment(
+        self, stored: StoredView, lesson: LessonDefinition, key: str
+    ) -> StoredView:
+        try:
+            self._mode(stored, "enter")
+            return self._append(
+                {"kind": "step-entered", "lesson": lesson.id, "step": "explain-back"},
+                stored,
+                key,
+            )
+        except Exception:
+            # A failed write may have committed. Only authoritative departure
+            # permits releasing controls, never an uncertain append outcome.
+            current = self._read()
+            if (
+                self._same_assessment_context(current, stored)
+                and not self._assessment_active(current)
+                and self._host.assessment_controls is not None
+            ):
+                self._mode(current, "leave")
+            raise
+
+    def _transition(
+        self, data: dict[str, Any], stored: StoredView, key: str
+    ) -> StoredView:
+        result = self._append(data, stored, key)
+        if self._assessment_active(stored):
+            current = self._read()
+            if current.revision != result.revision or self._assessment_active(current):
+                refuse(
+                    "stale_revision",
+                    "Inspect assessment state before releasing controls.",
+                )
+            self._mode(current, "leave")
+        return result
+
     def _explain(
         self,
         action: ExplainBack,
@@ -714,15 +910,26 @@ class Session:
             if check.required
         ):
             refuse("invalid_action", "Required checks must pass before judgement.")
+        self._mode(stored, "assert")
         admission, binding = self._admit(stored, "explain", lesson, "explain-back", key)
         self._ephemeral_keys.add(key)
+        self._store.validate_admission(admission)
         report = self._invoke(
-            lambda: service.judge(JudgementRequest(binding, rubric, action.submission))
+            lambda: service.judge(
+                JudgementRequest(
+                    binding,
+                    rubric,
+                    action.submission,
+                    prompt=lesson.sections.get("Explain back", ""),
+                )
+            )
         )
+        self._mode(stored, "assert")
+        self._store.validate_admission(admission)
         if (
             type(report) is not JudgementReport
             or type(report.binding) is not Binding
-            or report.binding != binding
+            or not same_request(report.binding, binding)
             or type(report.met) is not int
             or type(report.of) is not int
             or report.of != len(rubric.criteria)

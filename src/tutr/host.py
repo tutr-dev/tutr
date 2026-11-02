@@ -156,11 +156,93 @@ class CommandExecutor(Protocol):
 
 
 @dataclass(frozen=True)
+class ObservationLimits:
+    max_files: int = 128
+    max_file_bytes: int = 262_144
+    max_total_bytes: int = 1_048_576
+
+
+@dataclass(frozen=True)
+class ObservationCapabilities:
+    """Native assertions, not independently verified isolation guarantees."""
+
+    scope_contained: bool
+    bounded_reads: bool
+
+
+@dataclass(frozen=True)
+class ObservationRequest:
+    binding: Binding
+    project: str
+    scope: tuple[str, ...]
+    targets: tuple[str, ...]
+    verify: str = field(repr=False)
+    capabilities: ObservationCapabilities
+    limits: ObservationLimits
+    excluded: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ObservationResult:
+    request: ObservationRequest
+    result: Literal["pass", "fail", "error", "not-run"]
+
+
+class Observation(Protocol):
+    """Inspect saved local state against verify, never conversation.
+
+    Enforce scope, exclusions and all limits at every actual read, including
+    descendants and symlink races. Only complete inspection may pass or fail.
+    Incomplete attempted inspection returns error. Core preflight supplies no
+    native isolation or independent provider qualification.
+    """
+
+    @property
+    def capabilities(self) -> ObservationCapabilities: ...
+
+    def observe(self, request: ObservationRequest) -> ObservationResult: ...
+
+
+@dataclass(frozen=True)
+class AssessmentModeRequest:
+    binding: Binding
+    project: str | None
+    mode: Literal["enter", "assert", "leave"]
+
+
+@dataclass(frozen=True)
+class AssessmentModeReport:
+    request: AssessmentModeRequest
+    editing_disabled: bool
+    continuous: bool
+
+
+class AssessmentControls(Protocol):
+    """Disable all runner project-writing tools until explicit leave succeeds.
+
+    Enter confirms active native controls. Assert confirms uninterrupted control
+    since entry, including resumed intervals. Continuity uses course, snapshot,
+    generation, lesson and project, never a fresh occurrence token. Leave
+    confirms restored editing with editing_disabled=False and is idempotent.
+    Providers atomically fence control changes by the complete context and
+    revision: an older leave must never unlock a newer entry or another active
+    context. Serialise native tool control updates, including concurrent calls.
+    Honest assertions do not independently qualify a host or prevent
+    learner-owned edits.
+    """
+
+    def assessment_mode(
+        self, request: AssessmentModeRequest
+    ) -> AssessmentModeReport: ...
+
+
+@dataclass(frozen=True)
 class JudgementRequest:
     binding: Binding
     rubric: RubricDefinition = field(repr=False)
     submission: str = field(repr=False)
     editing_allowed: Literal[False] = False
+    prompt: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
@@ -183,6 +265,8 @@ class Evidence(Protocol):
 
 
 class Judgement(Protocol):
+    """Ask open questions and judge only the supplied pinned private criteria."""
+
     def judge(self, request: JudgementRequest) -> JudgementReport: ...
 
 
@@ -193,3 +277,5 @@ class HostServices:
     judgement: Judgement | None = None
     command_permissions: CommandPermissions | None = None
     commands: CommandExecutor | None = None
+    observations: Observation | None = None
+    assessment_controls: AssessmentControls | None = None
