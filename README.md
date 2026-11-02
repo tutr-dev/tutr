@@ -138,7 +138,9 @@ The selected profile cannot change on an individual preparation or repeated inst
 The lock and retained installation context must agree before interpreting the snapshot.
 Missing or unsupported retained context refuses with recovery advice.
 Earlier-format installations are refused with recovery advice; they are never relabelled as 0.1.
-An identical install reuses the pin; changed content requires an explicit upgrade. Public upgrade preview and acceptance remain future work.
+An identical install reuses the pin.
+For changed content, [preview and accept an upgrade](docs/upgrades.md) through `Session.preview_upgrade` and `AcceptUpgrade`.
+The SDK captures the previewed bytes and waits for learner confirmation before committing the upgrade.
 Keep the existing editable project when resuming; preparation is a first-start operation and does not resume a session.
 Repeated starter or lesson preparation refuses existing files.
 

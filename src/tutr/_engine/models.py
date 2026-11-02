@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from tutr.course import ContractContext, Finding
+from tutr.upgrade import AcceptUpgrade
 
 Audience = Literal["learner", "tutor"]
 
@@ -79,6 +80,7 @@ Action = (
     | AnswerQuiz
     | RunCheck
     | ExplainBack
+    | AcceptUpgrade
 )
 
 
