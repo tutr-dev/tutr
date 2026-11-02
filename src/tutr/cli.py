@@ -1,4 +1,4 @@
-"""Present the installed foundation's help and version."""
+"""Present help and version, and dispatch the describe and learner commands."""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from importlib.resources import files
 
 from tutr import __version__
+from tutr._cli import COMMANDS
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -19,6 +20,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--version", action="version", version=__version__)
     arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] in COMMANDS:
+        from tutr._cli.commands import run
+
+        return run(arguments)
     if arguments and arguments[0] == "describe":
         from tutr._course.describe import describe
         from tutr.course import CourseError, open_course

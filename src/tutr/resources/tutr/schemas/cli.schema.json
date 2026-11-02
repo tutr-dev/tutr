@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tutr.dev/schemas/cli/0.1/cli.schema.json",
+  "title": "Tutr learner command envelope",
+  "description": "The one JSON object a learner command writes to standard output with --json. Content is the trusted tutor view; never show it raw to the learner.",
+  "type": "object",
+  "required": [
+    "tutr",
+    "ok",
+    "code",
+    "message",
+    "course",
+    "context",
+    "revision",
+    "position",
+    "content",
+    "legal_actions",
+    "progress",
+    "warnings",
+    "advice"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "tutr": {
+      "const": "0.1"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "code": {
+      "description": "ok on success, otherwise a stable refusal or error code.",
+      "type": "string",
+      "pattern": "^[a-z]+(_[a-z]+)*$(?![\\s\\S])"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "course": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "context": {
+      "description": "The assurance profile the course was installed under.",
+      "enum": [
+        "host-attested",
+        "protected",
+        null
+      ]
+    },
+    "revision": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "position": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "lesson",
+            "step"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "lesson": {
+              "type": "string",
+              "minLength": 1
+            },
+            "step": {
+              "enum": [
+                "goal",
+                "build",
+                "calls",
+                "check",
+                "review",
+                "explain-back"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "content": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "legal_actions": {
+      "description": "tutr advance verbs, plus check for tutr check.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "choose-project",
+          "advance",
+          "skip",
+          "revise",
+          "put-call",
+          "answer-call",
+          "hint",
+          "answer-quiz",
+          "explain-back",
+          "check"
+        ]
+      }
+    },
+    "progress": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/progress"
+        }
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "advice": {
+      "description": "One sentence naming the next step and whose reply it needs.",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "if": {
+    "properties": {
+      "ok": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "code": {
+        "const": "ok"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "code": {
+        "not": {
+          "const": "ok"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "progress": {
+      "type": "object",
+      "required": [
+        "passed",
+        "skipped",
+        "objectives",
+        "total",
+        "complete",
+        "assurance"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "passed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "objectives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "lesson",
+              "evidence",
+              "assurance"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "lesson": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "string"
+              },
+              "assurance": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "assurance": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
