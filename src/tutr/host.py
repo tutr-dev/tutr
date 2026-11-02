@@ -13,6 +13,7 @@ from tutr.course import (
     ContractContext,
     RubricDefinition,
 )
+from tutr.upgrade import UpgradePreview
 
 Attribution = Literal["learner", "tutor", "declined", "unverified"]
 
@@ -34,6 +35,7 @@ class Binding:
 class GateRequest:
     binding: Binding
     gate: str
+    upgrade: UpgradePreview | None = None
 
 
 @dataclass(frozen=True)
