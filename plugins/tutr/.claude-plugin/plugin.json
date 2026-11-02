@@ -1,0 +1,13 @@
+{
+  "name": "tutr",
+  "version": "0.1.0",
+  "description": "Take hands-on Tutr courses with your coding agent. Tutr runs through uv, and only your own replies earn credit.",
+  "author": {
+    "name": "Tutr",
+    "url": "https://tutr.dev"
+  },
+  "homepage": "https://tutr.dev",
+  "repository": "https://github.com/tutr-dev/tutr",
+  "license": "Apache-2.0",
+  "keywords": ["learning", "courses", "tutor", "agent-courses"]
+}
