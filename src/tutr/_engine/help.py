@@ -9,7 +9,8 @@ from tutr.course import CourseDefinition
 def help_result(course: CourseDefinition, stored: StoredView, level: int) -> HelpResult:
     assert stored.event is not None
     lesson = next(item for item in course.lessons if item.id == stored.event["lesson"])
-    hints = list_items(MARKDOWN.parse(lesson.sections.get("Hints", "")), ordered=True)
+    # Each item of any list in the section is a hint; prose may surround them.
+    hints = list_items(MARKDOWN.parse(lesson.sections.get("Hints", "")), ordered=None)
     hint = None
     if level <= len(hints):
         kind = "hint"

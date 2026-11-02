@@ -1,8 +1,6 @@
 ---
-id: write-plan
 title: Write a plan
 stage: build
-starter: [plan.md]
 checks:
 - id: plan-present
   kind: observe

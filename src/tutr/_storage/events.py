@@ -2,13 +2,12 @@
 
 import json
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, NoReturn, cast
 
 from jsonschema import Draft202012Validator
 
-from tutr._course.context import REVISION, ROOT
-from tutr._course.parse import REGISTRY
+from tutr._schemas import REGISTRY, SCHEMAS
 from tutr._storage.models import refuse
 
 LESSON_KINDS = {
@@ -80,10 +79,7 @@ def decode(payload: bytes) -> dict[str, Any]:
 
 
 def valid(event: Mapping[str, Any], *, current: bool) -> bool:
-    directory = (
-        ROOT.joinpath(REVISION, "schemas") if current else ROOT.joinpath("schemas")
-    )
-    schema = json.loads(directory.joinpath("event.schema.json").read_text())
+    schema = SCHEMAS["event"]
     validator: Any = Draft202012Validator(schema, registry=REGISTRY)
     if next(validator.iter_errors(event), None) is not None:
         return False
@@ -130,3 +126,17 @@ def encode(event: Mapping[str, Any]) -> bytes:
     if len(payload) > 4096:
         refuse("invalid_action", "An event including its LF must fit in 4096 bytes.")
     return payload
+
+
+def pending_event(
+    data: dict[str, Any], revision: int, request_key: str, *, current: bool
+) -> tuple[dict[str, Any], bytes]:
+    """Validate the complete persisted envelope before any dependent effects."""
+    event = {
+        **data,
+        "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "_tutr": {"revision": revision, "request_key": request_key},
+    }
+    if not valid(event, current=current):
+        refuse("invalid_action", "The journal event violates the pinned contract.")
+    return event, encode(event)

@@ -7,6 +7,7 @@ Expected outcomes come from exit status, independently of runtime parsers.
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from tutr.course import HOST_ATTESTED_RC1, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 from tutr.host import (
     CheckReport,
     CommandCapabilities,
@@ -26,9 +27,7 @@ from tutr.host import (
 )
 from tutr.session import Advance, ChooseProject, RunCheck, Session, Skip, Start
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/quickstart"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/quickstart"
 RUN = "python -c \"print('learner command')\""
 PRIVATE_STDOUT = "private-command-output-684237"
 PRIVATE_STDERR = "private-command-diagnostic-781456"
@@ -139,12 +138,14 @@ class LocalFixtureHost(CommandHost):
         assert grant.granted is True
         assert grant.request == request
         assert self.permissions[-1] == request
-        assert request.run is None
-        assert request.argv[0] == sys.executable
-        assert Path(request.argv[1]).name == "controlled check.py"
+        assert request.argv == ()
+        assert request.run is not None
+        assert '"$AGENT_LESSON_DIR/scripts/controlled check.py"' in request.run
         self.executions.append((request, grant))
         completed = subprocess.run(
-            request.argv,
+            request.run,
+            shell=True,
+            executable="/bin/sh",
             cwd=request.cwd,
             env=os.environ | dict(request.env),
             capture_output=True,
@@ -167,86 +168,46 @@ def command_course(tmp_path):
         source = tmp_path / "authored course" / "quickstart"
         shutil.copytree(FIXTURE, source)
         make = source / "learn/make/LESSON.md"
-        if mode == "shared-script":
-            checks = "- id: final-check\n  lesson: intro\n"
-            shutil.copytree(
-                source / "learn/finish/scripts", source / "learn/intro/scripts"
+        checks = (
+            "- id: agent-runs\n  run: "
+            + json.dumps(RUN)
+            + "\n  verify: The learner command succeeds\n"
+            "  timeout: 7\n  network: false\n"
+            "- id: optional-command\n  run: echo optional\n"
+            "  verify: Optional behaviour succeeds\n  required: false\n"
+        )
+        primary = "agent-runs"
+        if mode in {"local-script", "same-lesson-script"}:
+            command = (
+                shlex.quote(sys.executable)
+                + ' "$AGENT_LESSON_DIR/scripts/controlled check.py"'
             )
-            target = source / "learn/intro/scripts/final_check.py"
-            target.rename(target.with_name("final check.py"))
-            intro = source / "learn/intro/LESSON.md"
-            intro.write_text(
-                intro.read_text()
-                .replace("stage: understand", "stage: build")
-                .replace(
-                    "id: intro\n",
-                    "checks:\n- id: final-check\n  script: final check.py\n"
-                    "  interpreter: python\n  verify: agent.py defines an agent\n"
-                    "  timeout: 30\n  network: false\nid: intro\n",
-                )
-                + "\n## Build\n\nBuild a controlled agent.\n"
+            checks = checks.replace(
+                "  run: " + json.dumps(RUN), "  run: " + json.dumps(command)
             )
-            finish = source / "learn/finish/LESSON.md"
-            finish.write_text(
-                finish.read_text().replace(
-                    "  script: final_check.py\n  interpreter: python\n"
-                    "  verify: agent.py defines an agent\n"
-                    "  timeout: 30\n  network: false",
-                    "  lesson: intro",
-                )
+            script = source / "learn/make/scripts/controlled check.py"
+            script.parent.mkdir()
+            script.write_text(
+                "import json, os\n"
+                "print(json.dumps({'cwd': os.getcwd(), "
+                "'course': os.environ['AGENT_COURSE_DIR'], "
+                "'lesson': os.environ['AGENT_LESSON_DIR'], "
+                "'project': os.environ['AGENT_COURSE_PROJECT']}))\n"
             )
-            primary = "final-check"
-        else:
-            checks = (
-                "- id: agent-runs\n  run: "
-                + json.dumps(RUN)
-                + "\n  verify: The learner command succeeds\n"
-                "  timeout: 7\n  network: false\n"
-                "- id: optional-command\n  run: echo optional\n"
-                "  verify: Optional behaviour succeeds\n  required: false\n"
-            )
-            primary = "agent-runs"
-            if mode == "local-script":
-                checks = checks.replace(
-                    "  run: " + json.dumps(RUN),
-                    "  script: controlled check.py\n  interpreter: "
-                    + json.dumps(sys.executable),
-                )
-                script = source / "learn/make/scripts/controlled check.py"
-                script.parent.mkdir()
-                script.write_text(
-                    "import json, os\n"
-                    "print(json.dumps({'cwd': os.getcwd(), "
-                    "'course': os.environ['AGENT_COURSE_DIR'], "
-                    "'project': os.environ['AGENT_COURSE_PROJECT']}))\n"
-                )
-            for check_id in ("agent-runs", "optional-command"):
-                for outcome in ("pass", "fail"):
-                    fixture = (
-                        source / "learn/make/scripts/fixtures" / check_id / outcome
-                    )
-                    fixture.mkdir(parents=True)
-                    (fixture / "agent.py").write_text(
-                        f"# Controlled {outcome} fixture.\n"
-                    )
         make.write_text(
-            "---\nid: make\ntitle: Make the agent\nstage: build\nchecks:\n"
+            "---\ntitle: Make the agent\nstage: build\nchecks:\n"
             + checks
             + "objectives:\n- id: agent-runs-ok\n  text: The agent runs\n  by: "
             + primary
-            + (
-                "\n- id: optional-ok\n  text: Optional behaviour\n"
-                "  by: optional-command"
-                if mode != "shared-script"
-                else ""
-            )
+            + "\n- id: optional-ok\n  text: Optional behaviour\n"
+            "  by: optional-command"
             + "\n---\n\n## Goal\n\nYour agent runs.\n\n## Build\n\nBuild your agent.\n"
         )
         workspace = tmp_path / "learner workspace"
         workspace.mkdir()
         (workspace / "selected project").mkdir()
         installed = install_course(
-            source, workspace=workspace, context=HOST_ATTESTED_RC1
+            source, workspace=workspace, context=HOST_ATTESTED_01
         )
         journey = Journey(workspace, installed, host or CommandHost(), source)
         journey.reach_check()
@@ -294,10 +255,11 @@ def test_exact_run_disclosure_precedes_granted_execution_in_selected_project(
     assert request.run == RUN
     assert request.argv == ()
     assert request.cwd == str(journey.workspace / "selected project")
-    assert request.env == (
-        ("AGENT_COURSE_DIR", str(journey.installed.snapshot)),
-        ("AGENT_COURSE_PROJECT", str(journey.workspace / "selected project")),
-    )
+    assert dict(request.env) == {
+        "AGENT_COURSE_DIR": str(journey.installed.snapshot),
+        "AGENT_COURSE_PROJECT": str(journey.workspace / "selected project"),
+        "AGENT_LESSON_DIR": str(journey.installed.snapshot / "learn/make"),
+    }
     assert (request.timeout, request.network) == (7, False)
     binding = request.binding
     assert (binding.course, binding.snapshot, binding.generation) == (
@@ -311,23 +273,25 @@ def test_exact_run_disclosure_precedes_granted_execution_in_selected_project(
         "agent-runs",
         before.revision,
     )
-    assert binding.context == HOST_ATTESTED_RC1
+    assert binding.context == HOST_ATTESTED_01
     assert binding.occurrence
     assert host.executions[0][0] == request
     assert host.legacy == []
     assert_outcome(journey, "pass")
 
 
-def test_shared_script_uses_pinned_declaration_owner_and_one_filename_argument(
-    command_course,
-):
-    journey = command_course("shared-script")
-    journey.do(RunCheck("final-check"))
+def test_same_lesson_command_uses_pinned_lesson_directory(command_course):
+    journey = command_course("same-lesson-script")
+    journey.do(RunCheck("agent-runs"))
     request = journey.host.permissions[0]
-    assert request.run is None
-    assert request.argv == (
-        "python",
-        str(journey.installed.snapshot / "learn/intro/scripts/final check.py"),
+    assert request.argv == ()
+    assert (
+        request.run
+        == shlex.quote(sys.executable)
+        + ' "$AGENT_LESSON_DIR/scripts/controlled check.py"'
+    )
+    assert dict(request.env)["AGENT_LESSON_DIR"] == str(
+        journey.installed.snapshot / "learn/make"
     )
     assert request.cwd == str(journey.workspace / "selected project")
     assert request.binding.lesson == "make"
@@ -376,6 +340,7 @@ def test_controlled_local_script_runs_only_after_grant_with_actual_cwd_and_envir
     assert json.loads(host.output) == {
         "cwd": str(journey.workspace / "selected project"),
         "course": str(journey.installed.snapshot),
+        "lesson": str(journey.installed.snapshot / "learn/make"),
         "project": str(journey.workspace / "selected project"),
     }
     assert host.permissions[-1].capabilities == host.capabilities
@@ -526,7 +491,7 @@ def test_confirmed_not_started_command_is_not_run_and_has_no_evidence(
         ("target", "unknown-check"),
         ("revision", 999),
         ("occurrence", "previous-operation"),
-        ("context", replace(HOST_ATTESTED_RC1, candidate="unknown-candidate")),
+        ("context", replace(HOST_ATTESTED_01, candidate="unknown-candidate")),
     ],
 )
 def test_wrong_request_binding_cannot_authorise_or_settle_evidence(

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from tutr._storage import CourseStore
-from tutr.course import HOST_ATTESTED_RC1, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 from tutr.host import (
     CommandCapabilities,
     CommandGrant,
@@ -16,9 +16,7 @@ from tutr.host import (
 )
 from tutr.session import RunCheck, Session
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/quickstart"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/quickstart"
 
 
 class Host:
@@ -51,13 +49,13 @@ def command_session(tmp_path, host, *, declaration=None):
     if declaration is not None:
         file = source / "learn/finish/LESSON.md"
         text = file.read_text()
-        start = text.index("    script:")
+        start = text.index("  run:")
         end = text.index("\n", start)
         text = text[:start] + declaration + text[end:]
         file.write_text(text)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    installed = install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    installed = install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
     project = workspace / "selected project"
     project.mkdir()
     store = CourseStore.open(workspace, "quickstart")
@@ -103,15 +101,13 @@ def test_exit_status_alone_decides_and_outputs_are_private(
     assert view.checks[0].result == expected
     request = host.requests[0]
     assert request.cwd == str(project)
-    assert request.env == (
-        ("AGENT_COURSE_DIR", str(installed.snapshot)),
-        ("AGENT_COURSE_PROJECT", str(project)),
-    )
-    assert request.run is None
-    assert request.argv == (
-        "python",
-        str(installed.snapshot / "learn/finish/scripts/final_check.py"),
-    )
+    assert dict(request.env) == {
+        "AGENT_COURSE_DIR": str(installed.snapshot),
+        "AGENT_COURSE_PROJECT": str(project),
+        "AGENT_LESSON_DIR": str(installed.snapshot / "learn/finish"),
+    }
+    assert request.run == 'python "$AGENT_LESSON_DIR/scripts/final_check.py"'
+    assert request.argv == ()
     assert request.timeout == 30 and request.network is False
     assert "PRIVATE-OUTPUT" not in repr(view)
     for file in (installed.workspace / ".agents/records").rglob("*"):

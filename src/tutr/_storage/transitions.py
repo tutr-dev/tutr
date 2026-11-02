@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from tutr._course.context import STABLE, installation_context
+from tutr._course.context import installation_context
 from tutr._course.install import (
     atomic_json,
     materialise,
@@ -29,11 +29,7 @@ def retain_target(
     retained, provenance = paths(root, name, course.identity)
     if retained.exists() or provenance.exists():
         # Never replace orphaned or conflicting material.
-        compatible = dict(entry)
-        if course.context == STABLE:
-            for key in ("candidate", "profile", "contract_revision"):
-                compatible.pop(key, None)
-        verify(root, compatible)
+        verify(root, entry)
         return
     retained.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".tutr-", dir=retained.parent) as temporary:

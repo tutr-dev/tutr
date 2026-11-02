@@ -1,5 +1,4 @@
 ---
-id: choose-goal
 title: Choose a goal
 stage: understand
 calls:

@@ -12,11 +12,9 @@ from pathlib import Path
 import pytest
 
 from tutr._storage import Admission, CourseStore
-from tutr.course import HOST_ATTESTED_RC1, install_course, open_course
+from tutr.course import HOST_ATTESTED_01, install_course, open_course
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/minimal"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/minimal"
 
 WRITER = """
 import json
@@ -24,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 from tutr._storage import CourseStore
-from tutr.course import HOST_ATTESTED_RC1, CourseError
+from tutr.course import HOST_ATTESTED_01, CourseError
 
 workspace, name, ready, gate, key, operation, source = sys.argv[1:]
 store = CourseStore.open(Path(workspace), name)
@@ -38,7 +36,7 @@ try:
     if operation == 'start':
         result = store.start(expected_revision=0, request_key=key)
     elif operation == 'upgrade':
-        result = store.upgrade(Path(source), context=HOST_ATTESTED_RC1,
+        result = store.upgrade(Path(source), context=HOST_ATTESTED_01,
                                expected_revision=1, request_key=key)
     else:
         result = store.append({'kind': 'lesson-started', 'lesson': 'finish'},
@@ -53,7 +51,7 @@ import os
 import sys
 from pathlib import Path
 from tutr._storage import Admission, CourseStore
-from tutr.course import HOST_ATTESTED_RC1
+from tutr.course import HOST_ATTESTED_01
 
 workspace = Path(sys.argv[1])
 cut = sys.argv[2]
@@ -81,7 +79,7 @@ def replace(source, destination, *args, **kwargs):
 
 os.fsync, os.replace = fsync, replace
 if operation == 'upgrade':
-    store.upgrade(Path(argument), context=HOST_ATTESTED_RC1,
+    store.upgrade(Path(argument), context=HOST_ATTESTED_01,
                   expected_revision=2, request_key='crashing-upgrade')
 elif operation == 'explain':
     store.submit(Admission(argument), {'met': 2, 'of': 2}, request_key='judgement')
@@ -99,7 +97,7 @@ def installed(tmp_path, name="minimal"):
     shutil.copytree(FIXTURE, source)
     course = source / "COURSE.md"
     course.write_text(course.read_text().replace("name: minimal", f"name: {name}"))
-    install_course(source, workspace=workspace, context=HOST_ATTESTED_RC1)
+    install_course(source, workspace=workspace, context=HOST_ATTESTED_01)
     return workspace
 
 
@@ -252,7 +250,7 @@ def test_different_course_upgrades_preserve_both_changed_shared_pins(tmp_path):
         metadata.write_text(
             metadata.read_text().replace("version: 1.0.0", "version: 1.1.0")
         )
-        definition = open_course(source, context=HOST_ATTESTED_RC1)
+        definition = open_course(source, context=HOST_ATTESTED_01)
         entry.update(identity=definition.identity, version="1.1.0")
         sources.append(source)
     with concurrent_writers(
@@ -339,7 +337,7 @@ def test_upgrade_process_death_recovers_pin_and_generation_once(tmp_path, cut):
     metadata.write_text(
         metadata.read_text().replace("version: 1.0.0", "version: 1.1.0")
     )
-    target_identity = open_course(source, context=HOST_ATTESTED_RC1).identity
+    target_identity = open_course(source, context=HOST_ATTESTED_01).identity
     prior_lines = event_lines(workspace)
     crash_writer(workspace, cut, "upgrade", source)
     committed_lines = event_lines(workspace)
@@ -364,7 +362,7 @@ def test_upgrade_process_death_recovers_pin_and_generation_once(tmp_path, cut):
     assert lock["courses"][0]["version"] == "1.1.0"
     retry = resumed.upgrade(
         source,
-        context=HOST_ATTESTED_RC1,
+        context=HOST_ATTESTED_01,
         expected_revision=2,
         request_key="crashing-upgrade",
     )

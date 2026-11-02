@@ -1,10 +1,10 @@
 ---
-format: "1.0.0-rc.1"
+spec: "0.1"
 name: minimal
 description: Make a short project plan and explain one choice.
-version: 1.0.0
+version: 0.1.0
 license: Apache-2.0
-project: [own, starter]
+project: [own, ./starter]
 ---
 
 # Make a small plan

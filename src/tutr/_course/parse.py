@@ -2,9 +2,9 @@
 
 import json
 import posixpath
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import Any, Protocol, cast
@@ -24,28 +24,21 @@ from tutr.course import CourseError, Finding
 MARKDOWN = MarkdownIt("commonmark")
 # Retain even unsafe targets so Tutr can refuse them instead of losing syntax.
 MARKDOWN.validateLink = lambda url: True
-DATA = files("tutr").joinpath("resources", "contracts", "schemas")
-KINDS = ("course", "lesson", "phase", "checks", "rubric", "feedback", "lock")
-SCHEMA_SETS: dict[str, dict[str, Any]] = {
-    candidate: {
-        kind: json.loads(directory.joinpath(kind + ".schema.json").read_text())
-        for kind in KINDS
-    }
-    for candidate, directory in (
-        ("1.0.0", DATA),
-        ("1.0.0-rc.1", ROOT.joinpath(REVISION, "schemas")),
-    )
+# A target with a URL scheme is not a relative link, so 0.1 leaves it alone.
+SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+DATA = ROOT.joinpath(REVISION, "schemas")
+KINDS = ("course", "lesson", "rubric", "quiz", "progress")
+SCHEMAS: dict[str, Any] = {
+    kind: json.loads(DATA.joinpath(kind + ".schema.json").read_text()) for kind in KINDS
 }
-SCHEMAS = SCHEMA_SETS["1.0.0"]
+SCHEMA_SETS = {"0.1": SCHEMAS}
 REGISTRY: Registry[Any] = Registry[Any]().with_resources(
-    (schema["$id"], Resource.from_contents(schema))
-    for schemas in SCHEMA_SETS.values()
-    for schema in schemas.values()
+    (schema["$id"], Resource.from_contents(schema)) for schema in SCHEMAS.values()
 )
 
 
 def validate(
-    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "1.0.0"
+    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "0.1"
 ) -> None:
     authored_metadata = metadata.get("metadata")
     if (
@@ -55,7 +48,7 @@ def validate(
             not isinstance(key, str) for key in cast(dict[Any, Any], authored_metadata)
         )
     ):
-        refuse("schema-course", path, "Metadata must map strings to strings.")
+        refuse("schema-course", path, "Metadata keys must be strings.")
     validator: Any = Draft202012Validator(
         SCHEMA_SETS[candidate][kind], registry=REGISTRY
     )
@@ -68,7 +61,7 @@ def validate(
 
 
 def extensions(
-    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "1.0.0"
+    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "0.1"
 ) -> list[Finding]:
     known: set[str] = set(SCHEMA_SETS[candidate][kind]["properties"])
     return [
@@ -126,12 +119,25 @@ def document(text: str, path: str) -> Document:
         if token.type == "heading_open" and token.tag == "h2"
     ]
     sections: dict[str, str] = {}
-    for index, (_, token, title) in enumerate(headings):
+    for _, token, title in headings:
         assert token.map is not None
-        last = headings[index + 1][1].map if index + 1 < len(headings) else None
-        content = "".join(
-            body_lines[token.map[1] : last[0] if last else len(body_lines)]
-        ).strip()
+        following = next(
+            (
+                other
+                for other in tokens
+                if other.type == "heading_open"
+                and other.tag in {"h1", "h2"}
+                and other.map is not None
+                and other.map[0] >= token.map[1]
+            ),
+            None,
+        )
+        end_line = (
+            following.map[0]
+            if following is not None and following.map
+            else len(body_lines)
+        )
+        content = "".join(body_lines[token.map[1] : end_line]).strip()
         sections[title] = content
     return Document(
         cast(dict[str, Any], metadata), body, tokens, MappingProxyType(sections)
@@ -153,30 +159,34 @@ def headings(
 
 
 def links(tokens: list[Token]) -> list[str]:
+    """Return link targets outside code; an image is not a link in 0.1."""
     targets: list[str] = []
     for token in tokens:
-        if token.type in {"link_open", "image"}:
-            target = token.attrGet("href" if token.type == "link_open" else "src")
+        if token.type == "link_open":
+            target = token.attrGet("href")
             if isinstance(target, str):
                 targets.append(target)
-        if token.children:
+        if token.type == "inline" and token.children:
             targets.extend(links(token.children))
     return targets
 
 
-def list_items(tokens: list[Token], ordered: bool) -> list[list[Token]]:
-    """Return top-level list items, using parser nesting rather than text patterns."""
-    opener = "ordered_list_open" if ordered else "bullet_list_open"
-    if (
-        not tokens
-        or tokens[0].type != opener
-        or tokens[-1].type != opener.replace("open", "close")
-        or any(token.level == 0 for token in tokens[1:-1])
-    ):
-        return []
+def list_items(tokens: list[Token], ordered: bool | None) -> list[list[Token]]:
+    """Return the items of every top-level list of the kind asked for, or of any kind.
+
+    Paragraphs between lists are prose, so they neither end nor spoil the list.
+    """
+    kinds = (
+        {"ordered_list_open", "bullet_list_open"}
+        if ordered is None
+        else {"ordered_list_open" if ordered else "bullet_list_open"}
+    )
     items: list[list[Token]] = []
+    wanted = False
     for i, token in enumerate(tokens):
-        if token.type == "list_item_open" and token.level == 1:
+        if token.level == 0 and token.type.endswith("_list_open"):
+            wanted = token.type in kinds
+        if wanted and token.type == "list_item_open" and token.level == 1:
             end = next(
                 j
                 for j in range(i + 1, len(tokens))
@@ -240,8 +250,6 @@ class Tree:
             if not parts:
                 completed, parts = continuations.pop()
                 active.remove(completed)
-                if parts and "/".join(resolved) not in self.directories:
-                    refuse(code, origin, "A target traverses a non-directory.")
                 continue
             part = parts.pop(0)
             if part in {"", "."}:
@@ -268,12 +276,12 @@ class Tree:
                 continuations.append((candidate, parts))
                 parts = target.split("/")
             else:
-                if candidate not in self.entries and candidate not in self.directories:
-                    refuse(code, origin, "A required local target is missing.")
-                if parts and candidate not in self.directories:
-                    refuse(code, origin, "A target traverses a non-directory.")
+                # Like a resolved path, a later ".." may step back out of any name.
                 resolved.append(part)
-        return "/".join(resolved)
+        result = "/".join(resolved)
+        if result not in self.entries and result not in self.directories:
+            refuse(code, origin, "A required local target is missing.")
+        return result
 
     def text(
         self, path: str, origin: str | None = None, code: str = "req-course-links"
@@ -294,11 +302,12 @@ class Tree:
             )
         return text.replace("\r\n", "\n")
 
-    @staticmethod
-    def protected(path: str) -> bool:
+    def protected(self, path: str) -> bool:
+        """Only a lesson's own tutor/ folder is tutor-only, as 0.1 defines it."""
         parts = path.split("/")
-        return "tutor" in parts or any(
-            parts[i : i + 2] == ["scripts", "fixtures"] for i in range(len(parts))
+        return any(
+            part == "tutor" and "/".join([*parts[:i], "LESSON.md"]) in self.entries
+            for i, part in enumerate(parts)
         )
 
     def resource(
@@ -348,41 +357,31 @@ class Tree:
         self, tokens: list[Token], path: str, *, tutor_addressed: bool = False
     ) -> None:
         for target in links(tokens):
-            if target.startswith("project:"):
-                project_link(target[8:], path)
-                continue
-            if target.startswith("https:"):
-                parsed = urlsplit(target)
-                if (
-                    not parsed.netloc
-                    or parsed.username is not None
-                    or parsed.password is not None
-                ):
-                    refuse(
-                        "req-course-links",
-                        path,
-                        "An HTTPS resource needs a credential-free host.",
-                    )
+            # Version 0.1 checks relative links only: a fragment or a URL with any
+            # scheme is left alone, as the reference reader does.
+            if target.startswith("#") or SCHEME.match(target):
                 continue
             parsed = urlsplit(target)
-            if (
-                parsed.scheme
-                or parsed.netloc
-                or target.startswith("/")
-                or "\\" in target
-            ):
+            if parsed.netloc or target.startswith("/") or "\\" in target:
                 refuse(
                     "req-course-links",
                     path,
-                    "Only contained file, project and HTTPS links are supported.",
+                    "A relative link must stay inside the course.",
                 )
             decoded = decode_path(parsed.path, path, "req-course-links")
             if decoded.startswith("/") or "\\" in decoded or parsed.query:
                 refuse("req-course-links", path, "A file-relative link is unsafe.")
             joined = str(PurePosixPath(path).parent / decoded) if decoded else path
-            self.resource(
-                joined, path, "req-course-links", tutor_addressed=tutor_addressed
-            )
+            resolved = self.resolve(joined, path, "req-course-links")
+            # The link's own target is judged; a linked folder may hold tutor/.
+            if not tutor_addressed and (
+                "tutor" in resolved.split("/") or self.is_protected(resolved)
+            ):
+                refuse(
+                    "req-course-links",
+                    path,
+                    "Learner text cannot link into tutor material.",
+                )
 
 
 def project_link(target: str, path: str) -> None:

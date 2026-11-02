@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tutr._course.identity import Entry, identity, snapshot
-from tutr.course import CourseError, open_course
+from tutr.course import CourseError
 
 VECTORS = Path(__file__).parent / "fixtures/contracts/examples/identity-vectors"
 MANIFEST = json.loads((VECTORS / "manifest.json").read_text())
@@ -84,26 +84,26 @@ def test_published_identity_vectors(vector, tmp_path, generation):
 def test_public_identity_pins_paths_bytes_links_and_empty_directories(tmp_path):
     root = tmp_path / "minimal"
     shutil.copytree(VECTORS.parents[0] / "minimal", root)
-    baseline = open_course(root).identity
+    baseline = identity(snapshot(root))
     # Independent Node implementation of the normative framing, 29 October 2026.
     assert (
         baseline
         == "sha256:11801ff6833577c3906701746065820f0f51064a49a5db949a5b9aef7cde420f"
     )
     (root / "empty").mkdir()
-    empty = open_course(root).identity
+    empty = identity(snapshot(root))
     assert empty != baseline
     (root / "alias").symlink_to("finish/LESSON.md")
-    linked = open_course(root).identity
+    linked = identity(snapshot(root))
     assert linked != empty
     (root / "alias").unlink()
     (root / "alias").symlink_to("COURSE.md")
-    assert open_course(root).identity != linked
+    assert identity(snapshot(root)) != linked
     (root / ".agents").mkdir()
     (root / ".agents/state").write_text("ignored")
-    before = open_course(root).identity
+    before = identity(snapshot(root))
     (root / ".agents/state").write_text("different")
-    assert open_course(root).identity == before
+    assert identity(snapshot(root)) == before
 
 
 def test_pinned_contract_data_has_provenance_and_exact_bytes():

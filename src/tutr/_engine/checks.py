@@ -60,34 +60,25 @@ def command_request(
     root = destination_path(installed, project, "req-check-paths")
     if not root.is_dir() or root != installed.workspace / project:
         refuse("invalid_action", "The selected editable project changed or is missing.")
-    argv: tuple[str, ...] = ()
-    if check.script is not None:
-        owner = next(
-            item for item in installed.course.lessons if item.id == check.owner
-        )
-        scripts = str(PurePosixPath(owner.path).parent / "scripts")
-        resolved = tree.resolve(
-            scripts + "/" + check.script, owner.path, "req-check-script"
-        )
-        entry = tree.entries.get(resolved)
-        if (
-            not resolved.startswith(scripts + "/")
-            or tree.is_protected(resolved)
-            or entry is None
-            or entry.kind != "f"
-            or check.interpreter is None
-        ):
-            refuse(
-                "invalid_course", "The check script is not a retained regular program."
-            )
-        argv = (check.interpreter, str(installed.snapshot / resolved))
+    owner = next(
+        (item for item in installed.course.lessons if item.id == binding.lesson),
+        None,
+    )
+    if owner is None or check.owner != owner.id or check.run is None:
+        refuse("invalid_course", "A command must belong to the current lesson.")
+    folder = tree.resolve(
+        str(PurePosixPath(owner.path).parent), owner.path, "req-check-paths"
+    )
+    if folder not in tree.directories:
+        refuse("invalid_course", "The retained lesson folder is missing.")
     return CommandRequest(
         binding=binding,
         run=check.run,
-        argv=argv,
+        argv=(),
         cwd=str(root),
         env=(
             ("AGENT_COURSE_DIR", str(installed.snapshot)),
+            ("AGENT_LESSON_DIR", str(installed.snapshot / folder)),
             ("AGENT_COURSE_PROJECT", str(root)),
         ),
         timeout=check.timeout,

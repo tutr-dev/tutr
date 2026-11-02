@@ -72,8 +72,8 @@ class CheckReport:
 class CommandRequest:
     """Exact invocation disclosed to the learner and passed unchanged to execution.
 
-    ``run`` uses the host's command interpreter. ``argv`` passes a script path
-    as one argument. Environment entries augment the host environment.
+    ``run`` uses the host's command interpreter. ``argv`` is empty for course
+    commands. Environment entries identify the retained course, lesson and project.
     """
 
     binding: Binding

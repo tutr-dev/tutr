@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from tutr.course import (
-    ContractContext,
     CourseError,
     install_course,
     open_course,
@@ -18,7 +17,7 @@ from tutr.course import (
     prepare_project,
 )
 
-FIXTURE = Path(__file__).parent / "fixtures/contracts/examples/starter-extension"
+FIXTURE = Path(__file__).parent / "fixtures/tutr/starter-extension"
 
 
 @pytest.fixture
@@ -62,6 +61,9 @@ def test_local_pin_retains_bytes_and_context(source, workspace):
                 "version": "1.0.0",
                 "source": "local",
                 "identity": installed.course.identity,
+                "candidate": "0.1",
+                "contract_revision": "0.1",
+                "profile": "host-attested",
             }
         ],
     }
@@ -95,8 +97,10 @@ def test_explicit_choice_and_preflight_collision(source, workspace):
 
 def test_starter_and_lesson_bases_are_distinct(source, workspace):
     installed = install_course(source, workspace=workspace)
-    project = prepare_project(installed, choice="starter", destination="work/app")
-    assert project.kind == "starter" and project.path == "work/app"
+    project = prepare_project(
+        installed, choice="./assets/starter", destination="work/app"
+    )
+    assert project.kind == "local" and project.path == "work/app"
     assert (project.root / "agent.py").is_file()
     assert (project.root / "plan/README.md").read_bytes() == (
         installed.snapshot / "assets/starter/plan/README.md"
@@ -104,16 +108,12 @@ def test_starter_and_lesson_bases_are_distinct(source, workspace):
     with fails("copy_conflict", "req-starter-files"):
         prepare_lesson(installed, project, "make")
     with fails("copy_conflict", "req-project-source"):
-        prepare_project(installed, choice="starter", destination="work/app")
+        prepare_project(installed, choice="./assets/starter", destination="work/app")
 
 
 def test_every_target_is_checked_before_writing(source, workspace):
-    lesson = source / "make/LESSON.md"
-    lesson.write_text(
-        lesson.read_text().replace("- plan/README.md", "- a.txt\n- z.txt")
-    )
     for name in ("a.txt", "z.txt"):
-        (source / "make/assets/starter" / name).write_text(name)
+        (source / "make/starter" / name).write_text(name)
     installed = install_course(source, workspace=workspace)
     project = prepare_project(installed, choice="own")
     (workspace / "z.txt").write_text("existing")
@@ -161,11 +161,11 @@ def test_invalid_credentials_and_fetch_failure_write_nothing(workspace):
     assert list(workspace.iterdir()) == []
 
 
-def test_local_project_materialises_aliases_and_checks_baseline(source, workspace):
+def test_local_project_materialises_contained_aliases(source, workspace):
     course_file = source / "COURSE.md"
     course_file.write_text(
         course_file.read_text().replace(
-            "project:\n- own\n- starter", "project: ./example"
+            "project:\n- own\n- ./assets/starter", "project: ./example"
         )
     )
     local = source / "example"
@@ -173,8 +173,6 @@ def test_local_project_materialises_aliases_and_checks_baseline(source, workspac
     (local / "README.md").write_text("one\ntwo\n")
     (local / "alias.md").symlink_to("README.md")
     (local / "empty").mkdir()
-    lesson_file = source / "make/LESSON.md"
-    lesson_file.write_text(lesson_file.read_text() + "\n[Read](project:README.md#L2)\n")
     installed = install_course(source, workspace=workspace)
     prepared = prepare_project(installed, destination="work/local")
     assert prepared.kind == "local" and prepared.source == "./example"
@@ -200,26 +198,24 @@ def test_missing_context_stops_before_authored_metadata(source, workspace):
 def test_private_hardlink_alias_is_not_relabelled_during_install(source, workspace):
     import os
 
-    private = source / "finish/tutor/finish.rubric.md"
-    target = source / "make/assets/starter/private.md"
+    private = source / "finish/tutor/rubric.md"
+    target = source / "make/starter/private.md"
     os.link(private, target)
-    lesson_file = source / "make/LESSON.md"
-    lesson_file.write_text(
-        lesson_file.read_text().replace("- plan/README.md", "- private.md")
-    )
     with fails("invalid_course", "req-resource-roles"):
         install_course(source, workspace=workspace)
     assert list(workspace.iterdir()) == []
 
 
-@pytest.fixture
-def git_remote(source, tmp_path, monkeypatch):
+def make_git_remote(source, tmp_path, monkeypatch, *, project=False):
     """Use real Git objects locally; replace only the HTTPS transport in the test."""
     from tutr._course import sources
 
     remote = tmp_path / "remote"
     remote.mkdir()
-    shutil.copytree(source, remote / "starter-extension")
+    if project:
+        shutil.copytree(source / "assets/starter", remote, dirs_exist_ok=True)
+    else:
+        shutil.copytree(source, remote / "starter-extension")
     subprocess.run(["git", "init", "-q", remote], check=True)
     subprocess.run(["git", "-C", remote, "add", "."], check=True)
     subprocess.run(
@@ -266,6 +262,16 @@ def git_remote(source, tmp_path, monkeypatch):
     return remote, commit, calls
 
 
+@pytest.fixture
+def git_remote(source, tmp_path, monkeypatch):
+    return make_git_remote(source, tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def git_project_remote(source, tmp_path, monkeypatch):
+    return make_git_remote(source, tmp_path, monkeypatch, project=True)
+
+
 def test_git_course_records_one_commit_and_reuses_snapshot(git_remote, workspace):
     remote, commit, calls = git_remote
     reference = "gh:example/courses@v1#starter-extension"
@@ -291,19 +297,19 @@ def test_git_fetch_failure_preserves_existing_pin(git_remote, source, workspace)
     assert (workspace / ".agents/courses.lock").read_bytes() == before
 
 
-def test_git_project_uses_pinned_subtree(git_remote, source, workspace):
-    _, commit, _ = git_remote
-    reference = "gh:example/courses@v1#starter-extension/assets/starter"
+def test_git_project_uses_pinned_repository(git_project_remote, source, workspace):
+    _, commit, _ = git_project_remote
+    reference = "git+https://example.com/project@v1"
     course_file = source / "COURSE.md"
     course_file.write_text(
         course_file.read_text().replace(
-            "project:\n- own\n- starter", f"project: {reference}"
+            "project:\n- own\n- ./assets/starter", f"project: {reference}"
         )
     )
     installed = install_course(source, workspace=workspace)
     prepared = prepare_project(installed, destination="work/git")
     assert prepared.kind == "git" and prepared.commit == commit
-    assert prepared.path == "starter-extension/assets/starter"
+    assert prepared.path == "."
     assert (prepared.root / "agent.py").is_file()
     checkout = workspace / "work/git"
     actual = subprocess.check_output(
@@ -311,41 +317,9 @@ def test_git_project_uses_pinned_subtree(git_remote, source, workspace):
         text=True,
     ).strip()
     assert actual == commit
-    assert prepared.root == checkout / "starter-extension/assets/starter"
+    assert prepared.root == checkout
     assert (checkout / ".git").is_dir()
     assert not (checkout / ".git/hooks").exists()
-
-
-def test_invalid_baseline_leaves_no_destination(source, workspace):
-    course_file = source / "COURSE.md"
-    course_file.write_text(
-        course_file.read_text().replace(
-            "project:\n- own\n- starter", "project: ./example"
-        )
-    )
-    (source / "example").mkdir()
-    (source / "example/README.md").write_text("one line\n")
-    lesson_file = source / "make/LESSON.md"
-    lesson_file.write_text(lesson_file.read_text() + "\n[Read](project:README.md#L2)\n")
-    installed = install_course(source, workspace=workspace)
-    with fails("invalid_course", "req-project-links"):
-        prepare_project(installed, destination="work/local")
-    assert not (workspace / "work").exists()
-
-
-def test_git_baseline_project_link_is_checked(git_remote, source, workspace):
-    reference = "gh:example/courses@v1#starter-extension/assets/starter"
-    course_file = source / "COURSE.md"
-    course_file.write_text(
-        course_file.read_text().replace(
-            "project:\n- own\n- starter", f"project: {reference}"
-        )
-    )
-    lesson_file = source / "make/LESSON.md"
-    lesson_file.write_text(lesson_file.read_text() + "\n[Read](project:agent.py#L1)\n")
-    installed = install_course(source, workspace=workspace)
-    prepared = prepare_project(installed, destination="work/git")
-    assert (prepared.root / "agent.py").is_file()
 
 
 @pytest.mark.parametrize("context_value", ["{}", '{"contract":"other"}', "malformed"])
@@ -392,20 +366,22 @@ def test_collision_through_internal_destination_alias_is_preflighted(source, wor
 
 def test_shipped_minimal_example_prepares_without_collisions(workspace):
     example = Path(__file__).parents[1] / "examples/minimal"
-    installed = install_course(
-        example,
-        workspace=workspace,
-        context=ContractContext("1.0.0-rc.1", "host-attested-rc1"),
-    )
-    assert [item.id for item in installed.course.lessons] == [
-        "choose-goal",
-        "write-plan",
-        "explain-choice",
-    ]
-    prepared = prepare_project(installed, choice="starter", destination="my-project")
-    assert prepare_lesson(installed, prepared, "write-plan") == ("plan.md",)
+    installed = install_course(example, workspace=workspace)
+    assert installed.course.context.candidate == "0.1"
+    assert [item.id for item in installed.course.lessons] == ["intro", "make", "finish"]
+    prepared = prepare_project(installed, choice="./starter", destination="my-project")
     assert (prepared.root / "README.md").is_file()
+    assert not (prepared.root / "plan.md").exists()
+    assert prepare_lesson(installed, prepared, "make") == ("plan.md",)
     assert (prepared.root / "plan.md").is_file()
+    reopened = open_installed_course("minimal", workspace=workspace)
+    assert reopened == installed
+    assert (prepared.root / "README.md").read_bytes() == (
+        installed.snapshot / "starter/README.md"
+    ).read_bytes()
+    assert (prepared.root / "plan.md").read_bytes() == (
+        installed.snapshot / "make/starter/plan.md"
+    ).read_bytes()
 
 
 def test_concurrent_processes_preserve_both_course_pins(source, workspace, tmp_path):
@@ -553,9 +529,9 @@ def test_symlink_swap_after_preflight_cannot_escape(
 
 
 def test_git_project_refuses_non_utf8_link_without_project_writes(
-    git_remote, source, workspace
+    git_project_remote, source, workspace
 ):
-    remote, _, _ = git_remote
+    remote, _, _ = git_project_remote
     blob = (
         subprocess.check_output(
             ["git", "-C", remote, "hash-object", "-w", "--stdin"], input=b"\xff"
@@ -571,7 +547,7 @@ def test_git_project_refuses_non_utf8_link_without_project_writes(
             "update-index",
             "--add",
             "--cacheinfo",
-            f"120000,{blob},starter-extension/assets/starter/alias",
+            f"120000,{blob},alias",
         ],
         check=True,
     )
@@ -594,11 +570,11 @@ def test_git_project_refuses_non_utf8_link_without_project_writes(
         ["git", "-C", remote, "rev-parse", "HEAD"],
         text=True,
     ).strip()
-    reference = f"gh:example/courses@{commit}#starter-extension/assets/starter"
+    reference = f"git+https://example.com/project@{commit}"
     course_file = source / "COURSE.md"
     course_file.write_text(
         course_file.read_text().replace(
-            "project:\n- own\n- starter",
+            "project:\n- own\n- ./assets/starter",
             f"project: {reference}",
         )
     )
@@ -642,30 +618,28 @@ def test_nested_workspace_snapshot_is_locally_excluded(source, workspace, folder
     assert lock_check.returncode == 1
 
 
-def test_local_source_root_alias_supports_baseline_links(source, workspace):
+def test_local_source_root_alias_copies_contained_files(source, workspace):
     course_file = source / "COURSE.md"
     course_file.write_text(
         course_file.read_text().replace(
-            "project:\n- own\n- starter",
+            "project:\n- own\n- ./assets/starter",
             "project: ./alias",
         )
     )
     (source / "example").mkdir()
     (source / "example/README.md").write_text("hello\n")
     (source / "alias").symlink_to("example", target_is_directory=True)
-    lesson_file = source / "make/LESSON.md"
-    lesson_file.write_text(lesson_file.read_text() + "\n[Read](project:README.md#L1)\n")
     installed = install_course(source, workspace=workspace)
     prepared = prepare_project(installed, destination="copy")
     assert (prepared.root / "README.md").read_bytes() == b"hello\n"
     assert prepared.source == "./alias"
 
 
-def test_git_checkout_preserves_executable_files(git_remote, source, workspace):
+def test_git_checkout_preserves_executable_files(git_project_remote, source, workspace):
     import os
 
-    remote, _, _ = git_remote
-    executable = remote / "starter-extension/assets/starter/run.sh"
+    remote, _, _ = git_project_remote
+    executable = remote / "run.sh"
     executable.write_text("#!/bin/sh\nexit 0\n")
     executable.chmod(0o755)
     subprocess.run(["git", "-C", remote, "add", "."], check=True)
@@ -688,11 +662,11 @@ def test_git_checkout_preserves_executable_files(git_remote, source, workspace):
         ["git", "-C", remote, "rev-parse", "HEAD"],
         text=True,
     ).strip()
-    reference = f"gh:example/courses@{commit}#starter-extension/assets/starter"
+    reference = f"git+https://example.com/project@{commit}"
     course_file = source / "COURSE.md"
     course_file.write_text(
         course_file.read_text().replace(
-            "project:\n- own\n- starter",
+            "project:\n- own\n- ./assets/starter",
             f"project: {reference}",
         )
     )
@@ -721,19 +695,21 @@ def test_execution_permission_survives_retention_and_lesson_copy(source, workspa
     root_file = source / "assets/starter/root.sh"
     root_file.write_text("#!/bin/sh\nexit 0\n")
     root_file.chmod(0o755)
-    lesson_file = source / "make/assets/starter/lesson.sh"
+    lesson_file = source / "make/starter/lesson.sh"
     lesson_file.write_text("#!/bin/sh\nexit 0\n")
     lesson_file.chmod(0o755)
-    lesson = source / "make/LESSON.md"
-    lesson.write_text(lesson.read_text().replace("- plan/README.md", "- lesson.sh"))
     installed = install_course(source, workspace=workspace)
     assert os.access(installed.snapshot / "assets/starter/root.sh", os.X_OK)
     root_file.chmod(0o644)
     lesson_file.chmod(0o644)
     assert open_course(source).identity == installed.course.identity
-    prepared = prepare_project(installed, choice="starter", destination="copy")
+    prepared = prepare_project(installed, choice="./assets/starter", destination="copy")
     assert os.access(prepared.root / "root.sh", os.X_OK)
-    assert prepare_lesson(installed, prepared, "make") == ("lesson.sh",)
+    (prepared.root / "plan/README.md").unlink()
+    assert prepare_lesson(installed, prepared, "make") == (
+        "lesson.sh",
+        "plan/README.md",
+    )
     assert os.access(prepared.root / "lesson.sh", os.X_OK)
 
 
@@ -774,3 +750,59 @@ def test_failed_publication_preserves_pins_and_existing_work(
     with fails("recovery_required", "req-install-store"):
         install_course(another, workspace=workspace)
     assert lock_path.read_bytes() == lock_before
+
+
+def test_lock_validation_precedes_retained_publication(source, workspace, monkeypatch):
+    from jsonschema import ValidationError
+
+    from tutr._course import install
+
+    checked = []
+
+    def reject_prospective_lock(value):
+        checked.append(value)
+        assert value["courses"][0]["name"] == "starter-extension"
+        assert not (workspace / ".agents/course-snapshots").exists()
+        assert not (workspace / ".agents/course-installations").exists()
+        assert not (workspace / ".agents/courses.lock").exists()
+        raise ValidationError("injected durable representation failure")
+
+    monkeypatch.setattr(install, "validate_lock", reject_prospective_lock)
+    with fails("recovery_required", "req-course-lock"):
+        install_course(source, workspace=workspace)
+    assert len(checked) == 1
+    assert not (workspace / ".agents/course-snapshots").exists()
+    assert not (workspace / ".agents/course-installations").exists()
+    assert not (workspace / ".agents/courses.lock").exists()
+
+
+def test_git_project_preflight_receives_complete_pin_before_editable_writes(
+    git_project_remote, source, workspace
+):
+    from tutr._course.prepare import project
+
+    _, commit, _ = git_project_remote
+    reference = "git+https://example.com/project@v1"
+    course_file = source / "COURSE.md"
+    course_file.write_text(
+        course_file.read_text().replace(
+            "project:\n- own\n- ./assets/starter", f"project: {reference}"
+        )
+    )
+    installed = install_course(source, workspace=workspace)
+    checked = []
+
+    def reject(prepared):
+        checked.append(prepared)
+        assert prepared.root == workspace / "work/project"
+        assert prepared.kind == "git"
+        assert prepared.path == "."
+        assert prepared.source == reference
+        assert prepared.commit == commit
+        assert not (workspace / "work").exists()
+        raise ValueError("journal cannot represent this project")
+
+    with pytest.raises(ValueError, match="journal cannot represent"):
+        project(installed, choice=None, destination="work/project", before_write=reject)
+    assert len(checked) == 1
+    assert not (workspace / "work").exists()

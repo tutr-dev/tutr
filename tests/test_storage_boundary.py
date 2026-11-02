@@ -6,17 +6,15 @@ from pathlib import Path
 import pytest
 
 from tutr._storage import CourseStore
-from tutr.course import HOST_ATTESTED_RC1, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 
-FIXTURE = (
-    Path(__file__).parent / "fixtures/contracts/host-attested-rc1/examples/minimal"
-)
+FIXTURE = Path(__file__).parent / "fixtures/tutr/minimal"
 
 
 def started_course(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    installed = install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_RC1)
+    installed = install_course(FIXTURE, workspace=workspace, context=HOST_ATTESTED_01)
     CourseStore.open(workspace, "minimal").start(
         expected_revision=0, request_key="start"
     )
@@ -26,7 +24,7 @@ def started_course(tmp_path):
         "version": "1.0.0",
         "snapshot": installed.course.identity,
         "profile": "host-attested",
-        "contract_revision": "host-attested-rc1",
+        "contract_revision": "0.1",
         "generation": 1,
         "history": [],
         "project": None,

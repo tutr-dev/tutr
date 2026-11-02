@@ -62,10 +62,10 @@ Disclose its invocation, cwd, environment, timeout, network policy and limitatio
 A changed invocation needs permission again; a host may implement remembered permission for an unchanged invocation.
 
 - `run` is interpreted by the host's command interpreter.
-- `argv` holds the declared interpreter and retained script path as separate arguments.
+- `argv` is empty; the host interprets the declared `run` command.
 - `cwd` is the selected editable project, not the course or declaration directory.
-- `AGENT_COURSE_DIR` identifies the whole retained course; `AGENT_COURSE_PROJECT` identifies the editable project.
-- Scripts resolve from the declaration owner's `scripts/` directory, including borrowed checks.
+- `AGENT_COURSE_DIR` identifies the retained course, `AGENT_LESSON_DIR` the current lesson folder and `AGENT_COURSE_PROJECT` the editable project.
+- A command names course scripts through these variables, such as `python "$AGENT_LESSON_DIR/checks/check.py"`. Checks are local to their lesson.
 
 Grant and result must preserve the whole request, including its operation binding.
 A request from another check, revision or generation is not interchangeable.

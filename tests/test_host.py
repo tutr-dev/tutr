@@ -1,6 +1,6 @@
 """Host reports bind ephemeral submissions without exposing them in repr."""
 
-from tutr.course import HOST_ATTESTED_RC1, CallDefinition
+from tutr.course import HOST_ATTESTED_01, CallDefinition
 from tutr.host import Binding, CallRequest, HostServices
 
 
@@ -14,7 +14,7 @@ def test_private_reply_is_not_debug_output():
         "pick",
         3,
         "nonce",
-        HOST_ATTESTED_RC1,
+        HOST_ATTESTED_01,
     )
     request = CallRequest(binding, CallDefinition("pick", "Choose."), "private choice")
     assert "private choice" not in repr(request)
