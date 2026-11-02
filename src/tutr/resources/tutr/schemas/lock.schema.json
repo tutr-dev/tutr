@@ -4,9 +4,6 @@
   "title": "Tutr internal lock",
   "type": "object",
   "properties": {
-    "spec": {
-      "const": "1.0"
-    },
     "courses": {
       "type": "array",
       "items": {
@@ -42,19 +39,15 @@
               "host-attested",
               "protected"
             ]
-          },
-          "contract_revision": {
-            "const": "0.1"
           }
         },
         "required": [
           "name",
           "source",
           "identity",
-          "profile",
-          "contract_revision"
+          "profile"
         ],
-        "additionalProperties": true,
+        "additionalProperties": false,
         "allOf": [
           {
             "if": {
@@ -97,13 +90,17 @@
           }
         ]
       }
+    },
+    "format": {
+      "type": "integer",
+      "const": 1
     }
   },
   "required": [
-    "spec",
+    "format",
     "courses"
   ],
-  "additionalProperties": true,
+  "additionalProperties": false,
   "allOf": [
     {
       "not": {

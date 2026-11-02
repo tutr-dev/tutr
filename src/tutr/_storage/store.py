@@ -15,10 +15,10 @@ from pathlib import Path
 from typing import Any, cast
 
 from filelock import Timeout, UnixFileLock
+from jsonschema import ValidationError
 
 from tutr._course.context import retained_interpretation
 from tutr._course.install import (
-    add_exclusions,
     atomic_json,
     json_object,
     paths,
@@ -28,9 +28,11 @@ from tutr._course.install import (
     verify,
     workspace_root,
 )
+from tutr._schemas import validate_lock
 from tutr._storage.events import LESSON_KINDS, pending_event, valid, writer_input
 from tutr._storage.journal import Journal, append_bytes, preserve_tail, read_journal
 from tutr._storage.models import Admission, Operation, StoredView, refuse
+from tutr._storage.portable import progress_files, progress_repair
 from tutr._storage.replay import Replay
 from tutr.course import (
     ContractContext,
@@ -265,7 +267,7 @@ class CourseStore:
                     },
                     journal.revision + 1,
                     request_key,
-                    current=replay.record["contract_revision"] is not None,
+                    current=True,
                 )
 
             prepared = prepare_project(
@@ -309,8 +311,8 @@ class CourseStore:
         if not provenance.is_file():
             refuse(
                 "recovery_required",
-                f"missing retained candidate provenance for {digest}; "
-                "supply the original installation candidate",
+                f"missing retained Tutr context for {digest}; "
+                "supply the original installation context",
                 "req-record-replay-data",
             )
         try:
@@ -320,8 +322,8 @@ class CourseStore:
         if context is None:
             refuse(
                 "recovery_required",
-                f"unsupported retained candidate provenance for {digest}; "
-                "supply the original installation candidate",
+                f"unsupported retained Tutr context for {digest}; "
+                "supply the original installation context",
                 "req-record-replay-data",
             )
         return context
@@ -336,11 +338,10 @@ class CourseStore:
         if not provenance.is_file():
             refuse(
                 "recovery_required",
-                f"missing retained candidate provenance for {digest}; "
-                "supply the original installation candidate",
+                f"missing retained Tutr context for {digest}; "
+                "supply the original installation context",
                 "req-record-replay-data",
             )
-        context = json_object(provenance)
         entry = {
             "name": self.name,
             "identity": digest,
@@ -349,11 +350,7 @@ class CourseStore:
         }
         if entry["version"] is None:
             entry.pop("version")
-        entry.update(
-            candidate=context.get("candidate"),
-            profile=event.get("profile"),
-            contract_revision=event.get("contract_revision"),
-        )
+        entry["profile"] = event.get("profile")
         if "commit" in event:
             entry["commit"] = event["commit"]
         try:
@@ -418,7 +415,7 @@ class CourseStore:
             if applicable_start or applicable_upgrade:
                 digest = event["snapshot"] if applicable_start else event["to"]
                 context = self._retained_context(digest)
-            current = context is not None and context.contract_revision is not None
+            current = context is not None
             if not valid(event, current=current):
                 if journal.unterminated and event is journal.events[-1]:
                     raw = event_path.read_bytes()
@@ -494,15 +491,22 @@ class CourseStore:
             verify(self.root, self._installed_entry())
             self._remember(journal.findings)
             return replay, journal, admissions
-        # Verify every required source before publishing any derived file.
-        if replay.transition is not None:
-            self._repair_lock(replay)
-        self._repair_record(replay, journal)
-        atomic_json(
-            control_path,
-            {"revision": journal.revision, "line_count": journal.line_count},
-            root=self.root,
+        # Verify every required source and output path before derived writes.
+        portable = (
+            progress_files(self.root, replay.course, replay.record)
+            if replay.course is not None
+            else None
         )
+        with progress_repair(self.root, portable) as repair_portable:
+            if replay.transition is not None:
+                self._repair_lock(replay)
+            self._repair_record(replay, journal)
+            repair_portable()
+            atomic_json(
+                control_path,
+                {"revision": journal.revision, "line_count": journal.line_count},
+                root=self.root,
+            )
         self._remember(journal.findings)
         return replay, journal, admissions
 
@@ -517,6 +521,11 @@ class CourseStore:
                 "Original committed admission authority is missing.",
             )
         binding = cast(dict[str, Any], binding)
+        if binding.get("profile") != "host-attested":
+            refuse(
+                "recovery_required",
+                "Original admission profile authority is missing or changed.",
+            )
         target = event.get("call", event.get("check", "explain-back"))
         if (
             binding.get("course") != self.name
@@ -546,11 +555,8 @@ class CourseStore:
             entry["commit"] = event["commit"]
         if entry["version"] is None:
             entry.pop("version")
-        entry.update(
-            candidate=course.context.candidate,
-            profile=course.context.profile,
-            contract_revision=course.context.contract_revision,
-        )
+        entry["profile"] = course.context.profile
+        self._check_lock_entry(entry)
         lock = read_lock(self.root)
         previous = next(
             (item for item in lock["courses"] if item["name"] == self.name), None
@@ -573,6 +579,18 @@ class CourseStore:
             atomic_json(
                 safe_path(self.root, ".agents/courses.lock"), lock, root=self.root
             )
+
+    def _check_lock_entry(self, entry: dict[str, Any]) -> None:
+        """Validate the complete prospective pin before dependent writes."""
+        lock = read_lock(self.root)
+        lock["courses"] = sorted(
+            [item for item in lock["courses"] if item["name"] != self.name] + [entry],
+            key=lambda item: item["name"],
+        )
+        try:
+            validate_lock(lock)
+        except ValidationError:
+            refuse("recovery_required", "The prospective course lock is malformed.")
 
     def _repair_record(self, replay: Replay, journal: Journal) -> None:
         path = self.directory / "record.json"
@@ -655,9 +673,7 @@ class CourseStore:
         self._check_reservation(admissions, request_key, admission)
         if type(expected_revision) is not int or expected_revision != journal.revision:
             refuse("stale_revision", "Read committed state before another mutation.")
-        current = replay.record["contract_revision"] is not None
-        if data["kind"] == "course-started":
-            current = "contract_revision" in data
+        current = True
         event, payload = pending_event(
             data, journal.revision + 1, request_key, current=current
         )
@@ -673,19 +689,26 @@ class CourseStore:
                 "invalid_action",
                 "The event does not apply to the current course state.",
             )
-        add_exclusions(self.root)
-        append_bytes(
-            self.directory / "events.jsonl", payload, unterminated=journal.unterminated
-        )
-        journal.events.append(event)
-        journal.line_count += 1
-        self._repair_lock(candidate)
-        atomic_json(self.directory / "record.json", candidate.record, root=self.root)
-        atomic_json(
-            self.directory / "control.json",
-            {"revision": journal.revision, "line_count": journal.line_count},
-            root=self.root,
-        )
+        assert candidate.course is not None
+        portable = progress_files(self.root, candidate.course, candidate.record)
+        with progress_repair(self.root, portable) as repair_portable:
+            append_bytes(
+                self.directory / "events.jsonl",
+                payload,
+                unterminated=journal.unterminated,
+            )
+            journal.events.append(event)
+            journal.line_count += 1
+            self._repair_lock(candidate)
+            atomic_json(
+                self.directory / "record.json", candidate.record, root=self.root
+            )
+            repair_portable()
+            atomic_json(
+                self.directory / "control.json",
+                {"revision": journal.revision, "line_count": journal.line_count},
+                root=self.root,
+            )
         return self._view(candidate, journal, event=event)
 
     def _transition_event(
@@ -702,10 +725,7 @@ class CourseStore:
             event["to"] = course.identity
         if "commit" in entry:
             event["commit"] = entry["commit"]
-        event.update(
-            profile=course.context.profile,
-            contract_revision=course.context.contract_revision,
-        )
+        event["profile"] = course.context.profile
         return event
 
     def admit(
@@ -779,8 +799,6 @@ class CourseStore:
                 "operation": operation,
                 "target": target,
                 "revision": journal.revision,
-                "candidate": replay.course.context.candidate,
-                "contract_revision": replay.course.context.contract_revision,
                 "profile": replay.course.context.profile,
                 "state": "pending",
             }
@@ -816,7 +834,6 @@ class CourseStore:
             or binding["snapshot"] != replay.record["snapshot"]
             or binding["generation"] != replay.record["generation"]
             or binding["profile"] != replay.record["profile"]
-            or binding["contract_revision"] != replay.record["contract_revision"]
         ):
             refuse(
                 "invalid_admission",
@@ -989,11 +1006,7 @@ class CourseStore:
                 entry["commit"] = resolved.commit
             if entry.get("version") is None:
                 entry.pop("version", None)
-            entry.update(
-                candidate=course.context.candidate,
-                profile=course.context.profile,
-                contract_revision=course.context.contract_revision,
-            )
+            entry["profile"] = course.context.profile
             data = self._transition_event(course, entry, "course-upgraded")
             data["from"] = replay.record["snapshot"]
             # Resolve committed retries before writing another target.
@@ -1022,6 +1035,10 @@ class CourseStore:
             ):
                 refuse("stale_revision", "Read committed state before upgrading.")
             self._check_reservation(admissions, request_key)
+            if type(request_key) is not str or not KEY.fullmatch(request_key):
+                refuse("invalid_action", "Use an opaque bounded request key.")
+            pending_event(data, journal.revision + 1, request_key, current=True)
+            self._check_lock_entry(entry)
             retain_target(self.root, self.name, course, resolved, entry)
             return self._commit(
                 data, replay, journal, admissions, expected_revision, request_key

@@ -33,12 +33,11 @@ def history(tmp_path):
         request_key="check",
     )
     expected = {
-        "spec": "1.0",
+        "format": 1,
         "course": "quickstart",
         "version": "1.0.0",
         "snapshot": installed.course.identity,
         "profile": "host-attested",
-        "contract_revision": "0.1",
         "generation": 1,
         "history": [],
         "project": None,
@@ -184,12 +183,11 @@ def test_corrupting_the_only_complete_start_line_rebuilds_the_initial_record(tmp
     events = directory / "events.jsonl"
     events.write_bytes(b'{"kind":\n')
     expected = {
-        "spec": "1.0",
+        "format": 1,
         "course": None,
         "version": None,
         "snapshot": None,
         "profile": None,
-        "contract_revision": None,
         "generation": 0,
         "history": [],
         "project": None,

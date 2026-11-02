@@ -1,4 +1,4 @@
-"""Interpretation comes from explicit context, never a reused candidate label."""
+"""Tutr assurance profiles survive installation independently of course format."""
 
 import json
 import shutil
@@ -16,7 +16,7 @@ from tutr.course import (
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
-CURRENT = ContractContext("0.1", "0.1", "host-attested")
+CURRENT = ContractContext()
 
 
 @pytest.fixture
@@ -45,10 +45,9 @@ def test_supported_01_is_the_default_and_reading_is_readonly(source):
 @pytest.mark.parametrize(
     "context",
     [
-        ContractContext("0.1", None, "host-attested"),
-        ContractContext("0.1", "unknown", "host-attested"),
-        ContractContext("1.0.0-rc.2", "0.1", "host-attested"),
-        ContractContext("0.1", "0.1", "unknown"),
+        ContractContext(profile="unknown"),
+        ContractContext(profile=None),
+        ContractContext(profile=[]),
     ],
 )
 def test_unknown_context_refuses_before_installation(source, tmp_path, context):
@@ -58,23 +57,25 @@ def test_unknown_context_refuses_before_installation(source, tmp_path, context):
     assert list(workspace.iterdir()) == []
 
 
-def test_context_must_match_supported_spec(source):
-    refusal(
-        lambda: open_course(source, context=ContractContext("1.0.0", None, "protected"))
-    )
+def test_protected_profile_reads_the_same_external_format(source):
+    course = open_course(source, context=ContractContext(profile="protected"))
+    assert course.context.profile == "protected"
+    assert course.summary["spec"] == "0.1"
 
 
 @pytest.mark.parametrize("profile", ["host-attested", "protected"])
 def test_selected_profile_survives_reopen_and_cannot_switch(source, tmp_path, profile):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    context = ContractContext("0.1", "0.1", profile)
+    context = ContractContext(profile=profile)
     installed = install_course(source, workspace=workspace, context=context)
     assert installed.course.context == context
     lock_path = workspace / ".agents/courses.lock"
     lock = json.loads(lock_path.read_text())
     assert lock["courses"][0]["profile"] == profile
-    assert lock["courses"][0]["contract_revision"] == "0.1"
+    assert lock["format"] == 1
+    assert "contract_revision" not in lock["courses"][0]
+    assert "candidate" not in lock["courses"][0]
     provenance = (
         workspace
         / ".agents/course-installations"
@@ -82,14 +83,10 @@ def test_selected_profile_survives_reopen_and_cannot_switch(source, tmp_path, pr
         / "minimal.json"
     )
     retained = json.loads(provenance.read_text())
-    assert retained["candidate"] == "0.1"
-    assert retained["profile"] == profile
-    assert retained["contract_revision"] == "0.1"
+    assert retained == {"runner": "tutr", "format": 1, "profile": profile}
     assert open_installed_course("minimal", workspace=workspace) == installed
     alternate = ContractContext(
-        "0.1",
-        "0.1",
-        "protected" if profile == "host-attested" else "host-attested",
+        profile="protected" if profile == "host-attested" else "host-attested",
     )
     refusal(
         lambda: install_course(source, workspace=workspace, context=alternate),
@@ -162,9 +159,7 @@ def test_current_upstream_examples_read_through_public_api(name):
     assert course.lessons[-1].stage == "demonstrate"
 
 
-@pytest.mark.parametrize(
-    "field", ["candidate", "profile", "contract_revision", "commit"]
-)
+@pytest.mark.parametrize("field", ["runner", "format", "profile"])
 def test_missing_retained_context_never_infers_from_bytes(source, tmp_path, field):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -207,9 +202,9 @@ def test_lock_profile_must_match_retained_profile(source, tmp_path):
         {},
         "host-attested",
         [],
-        ContractContext("0.1", "0.1", []),
-        ContractContext([], "0.1", "host-attested"),
-        ContractContext("0.1", {}, "host-attested"),
+        ContractContext(profile=[]),
+        ContractContext(profile={}),
+        ContractContext(profile=True),
     ],
 )
 def test_malformed_context_refuses_through_public_apis(source, tmp_path, context):
@@ -238,7 +233,7 @@ def test_definition_constructor_retains_original_positional_and_keyword_argument
         warnings=(),
     )
     assert positional == keywords
-    assert positional.context == ContractContext("0.1", "0.1", "host-attested")
+    assert positional.context == ContractContext()
     current = CourseDefinition(
         "sha256:" + "1" * 64,
         {"name": "example"},

@@ -39,7 +39,7 @@ def test_start_is_durable_and_projection_is_derived(tmp_path):
     first = store.start(expected_revision=0, request_key="start")
     assert first.revision == 1
     assert first.record["profile"] == "host-attested"
-    assert first.record["contract_revision"] == "0.1"
+    assert first.record["format"] == 1
     assert first.record["generation"] == 1
     record = workspace / ".agents/records/minimal/record.json"
     record.write_text("{}")
@@ -196,7 +196,7 @@ def test_explicit_upgrade_archives_profile_and_rejects_old_admission(tmp_path):
     assert upgraded.record["generation"] == 2
     assert upgraded.record["history"][0]["snapshot"] == first.record["snapshot"]
     assert upgraded.record["history"][0]["profile"] == "host-attested"
-    assert upgraded.record["history"][0]["contract_revision"] == "0.1"
+    assert "contract_revision" not in upgraded.record["history"][0]
     assert upgraded.record["position"] is None
     assert upgraded.record["lessons"] == {}
     back = store.upgrade(

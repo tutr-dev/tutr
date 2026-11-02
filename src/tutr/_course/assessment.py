@@ -7,7 +7,7 @@ from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStu
 from tutr._course.identity import refuse
 from tutr._course.parse import (
     MARKDOWN,
-    SCHEMA_SETS,
+    SCHEMAS,
     Document,
     Tree,
     document,
@@ -18,14 +18,12 @@ from tutr._course.parse import (
 from tutr.course import QuizQuestion, RubricDefinition
 
 
-def rubric_for(
-    doc: Document, path: str, tree: Tree, *, candidate: str
-) -> RubricDefinition | None:
+def rubric_for(doc: Document, path: str, tree: Tree) -> RubricDefinition | None:
     if "Explain back" not in doc.sections:
         return None
     rubric_path = relative(path, "tutor/rubric.md")
     rubric = document(tree.text(rubric_path, path, "req-rubric"), rubric_path)
-    validator: Any = Draft202012Validator(SCHEMA_SETS[candidate]["rubric"])
+    validator: Any = Draft202012Validator(SCHEMAS["rubric"])
     if not validator.is_valid(rubric.metadata):
         refuse(
             "req-rubric",

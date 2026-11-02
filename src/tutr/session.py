@@ -307,8 +307,6 @@ class Session:
         if stored.record["snapshot"] is not None and (
             stored.record["snapshot"] != self._installed.course.identity
             or stored.record["profile"] != self._installed.course.context.profile
-            or stored.record["contract_revision"]
-            != self._installed.course.context.contract_revision
         ):
             refuse(
                 "invalid_context", "The active definition changed. Reopen the session."

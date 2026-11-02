@@ -491,7 +491,7 @@ def test_confirmed_not_started_command_is_not_run_and_has_no_evidence(
         ("target", "unknown-check"),
         ("revision", 999),
         ("occurrence", "previous-operation"),
-        ("context", replace(HOST_ATTESTED_01, candidate="unknown-candidate")),
+        ("context", replace(HOST_ATTESTED_01, profile="protected")),
     ],
 )
 def test_wrong_request_binding_cannot_authorise_or_settle_evidence(

@@ -14,7 +14,6 @@ ARCHIVE = (
     "version",
     "snapshot",
     "profile",
-    "contract_revision",
     "generation",
     "position",
     "lessons",
@@ -91,7 +90,6 @@ class Replay:
             version=course.summary.get("version"),
             snapshot=course.identity,
             profile=course.context.profile,
-            contract_revision=course.context.contract_revision,
             generation=self.record["generation"] + 1,
             position=None,
             lessons={},
@@ -205,8 +203,8 @@ class Replay:
     def _evidence_authorised(self, event: dict[str, Any]) -> bool:
         if self.record["profile"] == "host-attested":
             return self._admission_status(event) == "host-attested"
-        # Historical directly measured results retain their original interpretation.
-        return "admission" not in event
+        # No qualified protected verifier is configured.
+        return False
 
     def _check(
         self, event: dict[str, Any], lesson: LessonDefinition, entry: dict[str, Any]

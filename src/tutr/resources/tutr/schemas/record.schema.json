@@ -386,9 +386,6 @@
         "additionalProperties": false
       }
     },
-    "spec": {
-      "const": "1.0"
-    },
     "course": {
       "anyOf": [
         {
@@ -780,12 +777,6 @@
               "host-attested",
               "protected"
             ]
-          },
-          "contract_revision": {
-            "enum": [
-              "0.1",
-              null
-            ]
           }
         },
         "required": [
@@ -796,8 +787,7 @@
           "lessons",
           "calls",
           "objectives",
-          "profile",
-          "contract_revision"
+          "profile"
         ],
         "additionalProperties": false,
         "allOf": [
@@ -827,28 +817,6 @@
                   }
                 }
               }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "profile": {
-                  "const": "host-attested"
-                }
-              },
-              "required": [
-                "profile"
-              ]
-            },
-            "then": {
-              "properties": {
-                "contract_revision": {
-                  "const": "0.1"
-                }
-              },
-              "required": [
-                "contract_revision"
-              ]
             }
           }
         ]
@@ -938,11 +906,9 @@
         null
       ]
     },
-    "contract_revision": {
-      "enum": [
-        "0.1",
-        null
-      ]
+    "format": {
+      "type": "integer",
+      "const": 1
     }
   },
   "required": [
@@ -953,14 +919,13 @@
     "lessons",
     "calls",
     "objectives",
-    "spec",
+    "format",
     "course",
     "history",
     "project",
     "consent",
     "declined",
-    "profile",
-    "contract_revision"
+    "profile"
   ],
   "additionalProperties": false,
   "allOf": [
@@ -984,9 +949,6 @@
             "const": 0
           },
           "profile": {
-            "type": "null"
-          },
-          "contract_revision": {
             "type": "null"
           }
         }
@@ -1037,28 +999,6 @@
             }
           }
         }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "profile": {
-            "const": "host-attested"
-          }
-        },
-        "required": [
-          "profile"
-        ]
-      },
-      "then": {
-        "properties": {
-          "contract_revision": {
-            "const": "0.1"
-          }
-        },
-        "required": [
-          "contract_revision"
-        ]
       }
     }
   ]

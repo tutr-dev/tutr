@@ -30,12 +30,11 @@ def refuse(code: str, message: str, finding: str = "req-record-store") -> NoRetu
 
 def initial_record() -> dict[str, Any]:
     return {
-        "spec": "1.0",
+        "format": 1,
         "course": None,
         "version": None,
         "snapshot": None,
         "profile": None,
-        "contract_revision": None,
         "generation": 0,
         "history": [],
         "project": None,

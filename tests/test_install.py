@@ -54,15 +54,13 @@ def test_local_pin_retains_bytes_and_context(source, workspace):
     assert (installed.snapshot / "alias").readlink() == Path("assets/starter/agent.py")
     lock = json.loads((workspace / ".agents/courses.lock").read_text())
     assert lock == {
-        "spec": "1.0",
+        "format": 1,
         "courses": [
             {
                 "name": name,
                 "version": "1.0.0",
                 "source": "local",
                 "identity": installed.course.identity,
-                "candidate": "0.1",
-                "contract_revision": "0.1",
                 "profile": "host-attested",
             }
         ],
@@ -151,7 +149,7 @@ def test_git_excludes_preserve_existing_entries(source, workspace):
     assert exclude.read_bytes() == before
     assert before == (
         b"# personal\nprivate.txt\n.agents/records/\n.agents/course-snapshots/\n"
-        b".agents/course-installations/\n.agents/courses.lock.mutex\n"
+        b".agents/course-installations/\n.agents/courses.lock.mutex\n.agents/courses/\n"
     )
 
 
@@ -332,8 +330,8 @@ def test_unsupported_context_is_an_exact_recoverable_finding(
     with fails("recovery_required", "req-record-replay-data") as caught:
         open_installed_course("starter-extension", workspace=workspace)
     assert caught.value.findings[0].message == (
-        f"unsupported retained candidate provenance for {installed.course.identity}; "
-        "supply the original installation candidate"
+        f"unsupported retained Tutr context for {installed.course.identity}; "
+        "supply the original installation context"
     )
 
 
@@ -367,7 +365,7 @@ def test_collision_through_internal_destination_alias_is_preflighted(source, wor
 def test_shipped_minimal_example_prepares_without_collisions(workspace):
     example = Path(__file__).parents[1] / "examples/minimal"
     installed = install_course(example, workspace=workspace)
-    assert installed.course.context.candidate == "0.1"
+    assert installed.course.context.profile == "host-attested"
     assert [item.id for item in installed.course.lessons] == ["intro", "make", "finish"]
     prepared = prepare_project(installed, choice="./starter", destination="my-project")
     assert (prepared.root / "README.md").is_file()
@@ -605,6 +603,18 @@ def test_nested_workspace_snapshot_is_locally_excluded(source, workspace, folder
     )
     assert check.returncode == 0, check.stderr
     assert exclude.read_text().startswith("# preserve\nprivate.txt\n")
+    export_check = subprocess.run(
+        [
+            "git",
+            "-C",
+            workspace,
+            "check-ignore",
+            str(nested / ".agents/courses/course/progress.md"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert export_check.returncode == 0, export_check.stderr
     lock_check = subprocess.run(
         [
             "git",

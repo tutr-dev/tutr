@@ -48,24 +48,20 @@ def check_installed(consumer):
     assert installed["public"] == ["cli", "course", "host", "session"]
     assert (
         installed["contract"]
-        == "https://agentcourses.io/schemas/1.0.0/course.schema.json"
+        == "https://agentcourses.io/schemas/0.1/course.schema.json"
     )
-    assert (
-        json.loads(installed["provenance"])["commit"]
-        == "80231c65ca5486413907a8c80663acf93da821f2"
+    assert json.loads(installed["provenance"])["commit"] == (
+        "f61ac6b037b2e9537986aef12763184c3776f4c1"
     )
-    assert installed["rc1_contract"] == (
-        "https://agentcourses.io/schemas/host-attested/1.0.0-rc.1/course.schema.json"
+    assert installed["contract_resources"] == ["0.1"]
+    assert installed["contract_schemas"] == sorted(
+        name + ".schema.json"
+        for name in ("course", "lesson", "progress", "quiz", "rubric")
     )
-    rc1_provenance = json.loads(installed["rc1_provenance"])
-    assert rc1_provenance["contract_revision"] == "host-attested-rc1"
-    assert rc1_provenance["commit"] == "7ba8465397c16f8a87442326b9693442a6d77c3f"
-    assert rc1_provenance["source_tree_sha256"] == (
-        "f59d79fd95f6d30a6941c38f3c313f2adcb90d17f0be86d83369b0576eeff142"
-    )
-    assert rc1_provenance["schema_manifest_sha256"] == (
-        "97b29d497d3b95816b7145ca0e534c036264d8a572bddbdd886ef6ad3c3fca7a"
-    )
+    for schema in installed["storage_schemas"].values():
+        assert schema["$id"].startswith("https://tutr.dev/")
+        assert "contract_revision" not in json.dumps(schema)
+        assert "agentcourses" not in json.dumps(schema)
     current = consumer.directory / "current" / "minimal"
     if not current.exists():
         shutil.copytree(
@@ -155,7 +151,7 @@ assert CourseStore.open(current_workspace, 'minimal').read().record == lesson.re
 assert store.start(expected_revision=0, request_key='start').event == started.event
 
 try:
-    protected = ContractContext('0.1', '0.1', 'protected')
+    protected = ContractContext(profile='protected')
     install_course(Path('current/minimal'), workspace=current_workspace,
                    context=protected)
 except CourseError as error:
@@ -254,6 +250,60 @@ assert session.apply(RunCheck('final-check'), expected_revision=4,
                      request_key='check') == view
 assert host.calls == 1
 assert 'private diagnostic' not in repr(view)
+""",
+        )
+        assert result.returncode == 0, (result.stdout, result.stderr)
+
+
+def test_installed_namespace_and_profile_reader(consumers):
+    for kind in ("wheel", "sdist"):
+        consumer = consumers(kind, "namespace distribution mismatch")
+        installed = consumer.inspect()
+        assert installed["contract_resources"] == ["0.1"]
+        assert installed["contract_schemas"] == sorted(
+            name + ".schema.json"
+            for name in ("course", "lesson", "progress", "quiz", "rubric")
+        )
+        assert json.loads(installed["provenance"])["commit"] == (
+            "f61ac6b037b2e9537986aef12763184c3776f4c1"
+        )
+        for schema in installed["storage_schemas"].values():
+            assert schema["$id"].startswith("https://tutr.dev/")
+            raw = json.dumps(schema)
+            assert "contract_revision" not in raw
+            assert "agentcourses" not in raw
+            assert '"spec"' not in raw
+        source = consumer.directory / "namespace/minimal"
+        shutil.copytree(Path(__file__).parent / "fixtures/tutr/minimal", source)
+        result = consumer.run(
+            consumer.python,
+            "-I",
+            "-c",
+            """
+from dataclasses import fields
+from pathlib import Path
+import json
+import sys
+from tutr.course import (ContractContext, HOST_ATTESTED_01, install_course,
+                         open_course, open_installed_course)
+assert [field.name for field in fields(ContractContext)] == ['profile']
+assert HOST_ATTESTED_01 == ContractContext()
+source = Path('namespace/minimal')
+for profile in ('host-attested', 'protected'):
+    context = ContractContext(profile=profile)
+    assert open_course(source, context=context).context == context
+    workspace = Path('namespace-' + profile)
+    workspace.mkdir()
+    installed = install_course(source, workspace=workspace, context=context)
+    assert open_installed_course('minimal', workspace=workspace) == installed
+    lock = json.loads((workspace / '.agents/courses.lock').read_text())
+    assert set(lock) == {'format', 'courses'} and lock['format'] == 1
+    assert set(lock['courses'][0]) == {
+        'name', 'source', 'identity', 'profile', 'version'}
+    provenance = next((workspace / '.agents/course-installations').rglob('*.json'))
+    assert json.loads(provenance.read_text()) == {
+        'runner': 'tutr', 'format': 1, 'profile': profile}
+assert not {'agentcourses', 'openai', 'anthropic'} & sys.modules.keys()
 """,
         )
         assert result.returncode == 0, (result.stdout, result.stderr)

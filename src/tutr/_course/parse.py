@@ -5,6 +5,7 @@ import posixpath
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from importlib.resources import files
 from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import Any, Protocol, cast
@@ -17,7 +18,6 @@ from referencing import Registry, Resource
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from tutr._course.context import REVISION, ROOT
 from tutr._course.identity import Entry, excluded, refuse
 from tutr.course import CourseError, Finding
 
@@ -26,20 +26,17 @@ MARKDOWN = MarkdownIt("commonmark")
 MARKDOWN.validateLink = lambda url: True
 # A target with a URL scheme is not a relative link, so 0.1 leaves it alone.
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-DATA = ROOT.joinpath(REVISION, "schemas")
+DATA = files("tutr").joinpath("resources", "contracts", "0.1", "schemas")
 KINDS = ("course", "lesson", "rubric", "quiz", "progress")
 SCHEMAS: dict[str, Any] = {
     kind: json.loads(DATA.joinpath(kind + ".schema.json").read_text()) for kind in KINDS
 }
-SCHEMA_SETS = {"0.1": SCHEMAS}
 REGISTRY: Registry[Any] = Registry[Any]().with_resources(
     (schema["$id"], Resource.from_contents(schema)) for schema in SCHEMAS.values()
 )
 
 
-def validate(
-    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "0.1"
-) -> None:
+def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
     authored_metadata = metadata.get("metadata")
     if (
         kind == "course"
@@ -49,21 +46,17 @@ def validate(
         )
     ):
         refuse("schema-course", path, "Metadata keys must be strings.")
-    validator: Any = Draft202012Validator(
-        SCHEMA_SETS[candidate][kind], registry=REGISTRY
-    )
+    validator: Any = Draft202012Validator(SCHEMAS[kind], registry=REGISTRY)
     if next(validator.iter_errors(metadata), None) is not None:
         refuse(
             "schema-" + kind,
             path,
-            f"Known {kind} fields do not meet the {candidate} schema.",
+            f"Known {kind} fields do not meet the 0.1 schema.",
         )
 
 
-def extensions(
-    metadata: dict[str, Any], kind: str, path: str, *, candidate: str = "0.1"
-) -> list[Finding]:
-    known: set[str] = set(SCHEMA_SETS[candidate][kind]["properties"])
+def extensions(metadata: dict[str, Any], kind: str, path: str) -> list[Finding]:
+    known: set[str] = set(SCHEMAS[kind]["properties"])
     return [
         Finding("unknown-key", path, "An unknown optional field was ignored.")
         for key in metadata

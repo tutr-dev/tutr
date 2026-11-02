@@ -1,4 +1,4 @@
-"""Capture a no-follow tree and implement the pinned portable identity framing."""
+"""Capture a no-follow tree and implement the Tutr portable identity framing."""
 
 import hashlib
 import os
@@ -182,7 +182,7 @@ def validate_link(payload: bytes, path: str) -> None:
 
 
 def identity(entries: Mapping[str, Entry]) -> str:
-    """Hash captured entries using Agent Courses identity-1, never resolved links."""
+    """Hash captured entries using Tutr identity-1, never resolved links."""
     if "COURSE.md" not in entries or entries["COURSE.md"].kind != "f":
         refuse("not-a-course", "COURSE.md", "A regular COURSE.md is required.")
     paths: dict[str, str] = {}
@@ -197,7 +197,7 @@ def identity(entries: Mapping[str, Entry]) -> str:
                     "case-collision", path, "Included paths collide after case folding."
                 )
             paths[folded] = prefix
-    digest = hashlib.sha256(b"agent-courses-identity-1\n")
+    digest = hashlib.sha256(b"tutr-identity-1\n")
     for path in sorted(entries, key=lambda p: p.encode("utf-8")):
         entry = entries[path]
         payload = entry.payload

@@ -67,7 +67,7 @@ def test_installed_types(consumers):
             "context: ContractContext = HOST_ATTESTED_01\n"
             "current = open_course(Path('minimal'), context=context)\n"
             "policy: str = current.context.profile\n"
-            "revision: str | None = current.context.contract_revision\n"
+            "protected: ContractContext = ContractContext(profile='protected')\n"
             "installed: InstalledCourse = install_course(\n"
             "    Path('minimal'), workspace=Path('.'))\n"
             "reopened: InstalledCourse = open_installed_course(\n"

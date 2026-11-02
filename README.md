@@ -82,7 +82,8 @@ No authored commands, network requests, model calls, project writes or feedback 
 This reader remains local and read-only. Use the separate installation operations below for Git sources and project preparation.
 A later read sees any changes to the local source; this operation does not install or retain a snapshot.
 
-The [bundled contract data](src/tutr/resources/contracts/README.md) records upstream provenance, exact hashes and licensing.
+The [bundled provenance](src/tutr/resources/contracts/0.1/PROVENANCE.json) records the upstream source and exact hashes.
+The data ships under the [Apache-2.0 licence](LICENSE).
 Published identity vectors and authored course examples test the implementation independently.
 
 ## Install and prepare a course
@@ -107,7 +108,7 @@ print(project.root, copied)
 ```
 
 The installed course is retained under `.agents/course-snapshots/<digest>/<course>/`.
-The shareable `.agents/courses.lock` records its identity, version, source and selected RC1 context.
+The shareable `.agents/courses.lock` records its identity, version, source and selected Tutr policy.
 Local paths never enter that lock.
 Git sources use `gh:owner/repo@tag#course` or `git+https://host/repo@tag#course`.
 Omit the revision to resolve the default branch once, or use a full commit.
