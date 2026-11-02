@@ -8,7 +8,7 @@ it never accepts a replacement record, private submission or objective grade.
 import os
 import re
 import secrets
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
@@ -33,7 +33,14 @@ from tutr._storage.events import LESSON_KINDS, pending_event, valid, writer_inpu
 from tutr._storage.journal import Journal, append_bytes, preserve_tail, read_journal
 from tutr._storage.models import Admission, Operation, StoredView, refuse
 from tutr._storage.portable import progress_files, progress_repair
-from tutr._storage.replay import Replay
+from tutr._storage.replay import Replay, project_matches
+from tutr._storage.upgrade_inputs import (
+    CapturedUpgrade,
+    event_target,
+    record_base,
+    validate_capture,
+    validate_descriptors,
+)
 from tutr.course import (
     ContractContext,
     CourseDefinition,
@@ -42,6 +49,7 @@ from tutr.course import (
     InstalledCourse,
     PreparedProject,
 )
+from tutr.upgrade import UpgradeBase, UpgradeTarget
 
 KEY = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
@@ -639,6 +647,8 @@ class CourseStore:
         request_key: str,
         *,
         admission: Admission | None = None,
+        target_course: CourseDefinition | None = None,
+        retain: Callable[[], None] | None = None,
     ) -> StoredView:
         if type(request_key) is not str or not KEY.fullmatch(request_key):
             refuse("invalid_action", "Use an opaque bounded request key.")
@@ -679,7 +689,11 @@ class CourseStore:
         )
         # Evaluate against a detached projection before the durable commit point.
         candidate = Replay(
-            self._resolve,
+            lambda value: (
+                target_course
+                if value is event and target_course is not None
+                else self._resolve(value)
+            ),
             lambda value, generation: self._authority(value, generation, admissions),
         )
         for previous in journal.events:
@@ -692,6 +706,8 @@ class CourseStore:
         assert candidate.course is not None
         portable = progress_files(self.root, candidate.course, candidate.record)
         with progress_repair(self.root, portable) as repair_portable:
+            if retain is not None:
+                retain()
             append_bytes(
                 self.directory / "events.jsonl",
                 payload,
@@ -964,6 +980,155 @@ class CourseStore:
                 self._save_admissions(admissions)
             return self._view(replay, journal)
 
+    def _upgrade_retry(
+        self,
+        base: UpgradeBase | None,
+        target: UpgradeTarget | None,
+        replay: Replay,
+        journal: Journal,
+        admissions: dict[str, Any],
+        expected_revision: int,
+        request_key: str,
+        *,
+        context: ContractContext | None = None,
+    ) -> StoredView | None:
+        original = Replay(
+            self._resolve,
+            lambda item, generation: self._authority(item, generation, admissions),
+        )
+        revision = 0
+        for event in journal.events:
+            if event.get("_tutr", {}).get("request_key") == request_key:
+                if event["kind"] != "course-upgraded":
+                    refuse("request_conflict", "This key names another operation.")
+                if (
+                    base is not None
+                    and base != record_base(original.record, revision)
+                    or target is not None
+                    and target != event_target(self.name, event)
+                    or context is not None
+                    and context.profile != event["profile"]
+                    or expected_revision != revision
+                ):
+                    refuse("request_conflict", "The key names another upgrade payload.")
+                data = {
+                    key: value
+                    for key, value in event.items()
+                    if key not in {"at", "_tutr"}
+                }
+                return self._commit(
+                    data, replay, journal, admissions, expected_revision, request_key
+                )
+            original.apply(event)
+            revision = max(revision, event.get("_tutr", {}).get("revision", 0))
+        return None
+
+    def upgrade_prepared(
+        self,
+        base: UpgradeBase,
+        target: UpgradeTarget,
+        *,
+        prepared: CapturedUpgrade | None = None,
+        expected_revision: int,
+        request_key: str,
+    ) -> StoredView:
+        """Accept captured preview bytes, or replay a fully bound committed retry."""
+        validate_descriptors(base, target)
+        self._upgrade_arguments(expected_revision, request_key)
+        if expected_revision != base.revision:
+            refuse("stale_revision", "Acceptance must use the preview base revision.")
+        with self._locked():
+            replay, journal, admissions = self._load()
+            retry = self._upgrade_retry(
+                base,
+                target,
+                replay,
+                journal,
+                admissions,
+                expected_revision,
+                request_key,
+            )
+            if retry is not None:
+                return retry
+            if replay.course is None:
+                refuse("invalid_action", "Start the installed course before upgrading.")
+            if base != record_base(replay.record, journal.revision):
+                refuse("stale_revision", "Read and preview the current upgrade base.")
+            if prepared is None:
+                refuse("invalid_action", "Prepare this upgrade before accepting it.")
+            captured = validate_capture(prepared, target)
+            if target.profile != "host-attested":
+                refuse(
+                    "unsupported_capability", "No protected upgrade authority exists."
+                )
+            return self._upgrade_captured(
+                captured, replay, journal, admissions, expected_revision, request_key
+            )
+
+    @staticmethod
+    def _upgrade_arguments(expected_revision: int, request_key: str) -> None:
+        if type(request_key) is not str or not KEY.fullmatch(request_key):
+            refuse("invalid_action", "Use an opaque bounded request key.")
+        if type(expected_revision) is not int:
+            refuse("stale_revision", "Use the exact committed revision for upgrading.")
+
+    def _upgrade_captured(
+        self,
+        captured: CapturedUpgrade,
+        replay: Replay,
+        journal: Journal,
+        admissions: dict[str, Any],
+        expected_revision: int,
+        request_key: str,
+    ) -> StoredView:
+        from tutr._course.sources import ResolvedSource
+        from tutr._storage.transitions import retain_target
+
+        course = captured.course
+        assert replay.course is not None
+        if expected_revision != journal.revision:
+            refuse("stale_revision", "Read committed state before upgrading.")
+        self._check_reservation(admissions, request_key)
+        if course.summary["name"] != self.name:
+            refuse("invalid_action", "An upgrade must retain the course name.")
+        if replay.record["project"] is not None and not project_matches(
+            course, replay.record["project"]
+        ):
+            refuse(
+                "invalid_action", "The target no longer offers the selected project."
+            )
+        if course.identity == replay.record["snapshot"]:
+            if course.context != replay.course.context:
+                refuse("invalid_context", "A profile change requires a new snapshot.")
+            return self._view(replay, journal)
+        entry: dict[str, Any] = {
+            "source": captured.source,
+            "name": self.name,
+            "identity": course.identity,
+            "profile": course.context.profile,
+        }
+        if course.summary.get("version") is not None:
+            entry["version"] = course.summary["version"]
+        if captured.commit is not None:
+            entry["commit"] = captured.commit
+        data = self._transition_event(course, entry, "course-upgraded")
+        data["from"] = replay.record["snapshot"]
+        pending_event(data, journal.revision + 1, request_key, current=True)
+        self._check_lock_entry(entry)
+        source = ResolvedSource(
+            dict(captured.entries), self.name, captured.source, captured.commit
+        )
+        return self._commit(
+            data,
+            replay,
+            journal,
+            admissions,
+            expected_revision,
+            request_key,
+            target_course=course,
+            retain=lambda: retain_target(self.root, self.name, course, source, entry),
+        )
+
     def upgrade(
         self,
         source: str | os.PathLike[str],
@@ -972,74 +1137,73 @@ class CourseStore:
         expected_revision: int,
         request_key: str,
     ) -> StoredView:
-        """Commit an explicit retained target before repairing its installation pin."""
+        """Compatibility source API; use prepared acceptance for offline retries.
+
+        Local pins retain only the label "local", not the original selector.
+        This wrapper must resolve again to distinguish a changed target payload.
+        """
         from tutr._course.context import supported
         from tutr._course.reader import read_entries
         from tutr._course.sources import resolve
-        from tutr._storage.replay import project_matches
-        from tutr._storage.transitions import retain_target
+        from tutr._storage.upgrade_inputs import ValidatedUpgrade
 
+        self._upgrade_arguments(expected_revision, request_key)
         if context is not None:
             supported(context)
-        resolved = resolve(os.fspath(source))
-        course = read_entries(resolved.entries, resolved.name, context=context)
         with self._locked():
             replay, journal, admissions = self._load()
+            previous = next(
+                (
+                    item
+                    for item in journal.events
+                    if item.get("_tutr", {}).get("request_key") == request_key
+                ),
+                None,
+            )
+            if previous is None:
+                if expected_revision != journal.revision:
+                    refuse("stale_revision", "Read committed state before upgrading.")
+                self._check_reservation(admissions, request_key)
+            else:
+                selector = os.fspath(source)
+                provenance = (
+                    selector if selector.startswith(("gh:", "git+")) else "local"
+                )
+                if (
+                    previous["kind"] != "course-upgraded"
+                    or previous["source"] != provenance
+                ):
+                    refuse(
+                        "request_conflict",
+                        "This key names another operation or source.",
+                    )
             if replay.course is None:
                 refuse("invalid_action", "Start the installed course before upgrading.")
-            if course.summary["name"] != self.name:
-                refuse("invalid_action", "An upgrade must retain the course name.")
-            if replay.record["project"] is not None and not project_matches(
-                course, replay.record["project"]
-            ):
-                refuse(
-                    "invalid_action",
-                    "The target no longer offers the selected project.",
-                )
-            entry: dict[str, Any] = {
-                "source": resolved.source,
-                "name": self.name,
-                "version": course.summary.get("version"),
-                "identity": course.identity,
-            }
-            if resolved.commit is not None:
-                entry["commit"] = resolved.commit
-            if entry.get("version") is None:
-                entry.pop("version", None)
-            entry["profile"] = course.context.profile
-            data = self._transition_event(course, entry, "course-upgraded")
-            data["from"] = replay.record["snapshot"]
-            # Resolve committed retries before writing another target.
-            for event in journal.events:
-                if event.get("_tutr", {}).get("request_key") == request_key:
-                    if event["kind"] != "course-upgraded":
-                        refuse("request_conflict", "This key names another operation.")
-                    data["from"] = event["from"]
-                    return self._commit(
-                        data,
-                        replay,
-                        journal,
-                        admissions,
-                        expected_revision,
-                        request_key,
-                    )
-            if course.identity == replay.record["snapshot"]:
-                if course.context != replay.course.context:
-                    refuse(
-                        "invalid_context", "A profile change requires a new snapshot."
-                    )
-                return self._view(replay, journal)
-            if (
-                type(expected_revision) is not int
-                or expected_revision != journal.revision
-            ):
-                refuse("stale_revision", "Read committed state before upgrading.")
-            self._check_reservation(admissions, request_key)
-            if type(request_key) is not str or not KEY.fullmatch(request_key):
-                refuse("invalid_action", "Use an opaque bounded request key.")
-            pending_event(data, journal.revision + 1, request_key, current=True)
-            self._check_lock_entry(entry)
-            retain_target(self.root, self.name, course, resolved, entry)
-            return self._commit(
-                data, replay, journal, admissions, expected_revision, request_key
+            resolved = resolve(os.fspath(source))
+            course = read_entries(resolved.entries, resolved.name, context=context)
+            target = UpgradeTarget(
+                course=course.summary["name"],
+                snapshot=course.identity,
+                version=course.summary.get("version"),
+                source=resolved.source,
+                commit=resolved.commit,
+                profile=course.context.profile,
+            )
+            retry = self._upgrade_retry(
+                None,
+                target,
+                replay,
+                journal,
+                admissions,
+                expected_revision,
+                request_key,
+                context=context,
+            )
+            if retry is not None:
+                return retry
+            captured = ValidatedUpgrade(
+                course, dict(resolved.entries), resolved.source, resolved.commit
+            )
+            return self._upgrade_captured(
+                captured, replay, journal, admissions, expected_revision, request_key
             )
