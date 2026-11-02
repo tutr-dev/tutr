@@ -34,12 +34,6 @@ def cli(consumers, tmp_path):
     shutil.copytree(EXAMPLE, source)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    schema = json.loads(
-        files("tutr")
-        .joinpath("resources", "tutr", "schemas", "cli.schema.json")
-        .read_text()
-    )
-    validator = Draft202012Validator(schema)
 
     class Cli:
         def __init__(self):
@@ -59,7 +53,14 @@ def cli(consumers, tmp_path):
             value = json.loads(result.stdout)
             assert set(value) == FIELDS
             assert value["tutr"] == "0.1"
-            validator.validate(value)
+            # Load the schema only once a command has answered, so a missing
+            # command fails the test before the schema is needed.
+            schema = json.loads(
+                files("tutr")
+                .joinpath("resources", "tutr", "schemas", "cli.schema.json")
+                .read_text()
+            )
+            Draft202012Validator(schema).validate(value)
             return value
 
         def add(self):
