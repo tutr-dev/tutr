@@ -4,7 +4,9 @@ import argparse
 import re
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import Literal, NoReturn
 
 from tutr._cli.envelope import (
@@ -16,12 +18,69 @@ from tutr._cli.envelope import (
     notices,
 )
 from tutr._cli.host import CliHost, request_key
-from tutr.course import CourseError
-from tutr.session import Action, Advance, ChooseProject, Session, SessionView, Start
+from tutr.course import CourseError, open_installed_course, prepare_lesson
+from tutr.session import (
+    Action,
+    Advance,
+    AnswerCall,
+    AnswerQuiz,
+    ChooseProject,
+    ExplainBack,
+    PutCall,
+    RequestHint,
+    Revise,
+    RunCheck,
+    Session,
+    SessionView,
+    Skip,
+    Start,
+)
 
 KEY = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 NO_REPLY = "this needs no learner reply"
 LEARNER_REPLY = "this needs the learner's reply"
+
+
+@dataclass(frozen=True)
+class Verb:
+    """One `tutr advance` verb: the value options it needs and its SDK action."""
+
+    needs: tuple[str, ...]
+    action: Callable[[argparse.Namespace], Action]
+    may: tuple[str, ...] = ()
+
+
+ADVANCE_VERBS: dict[str, Verb] = {
+    "choose-project": Verb(
+        ("project",),
+        lambda o: ChooseProject(o.project, o.destination),
+        ("destination",),
+    ),
+    "advance": Verb((), lambda _: Advance()),
+    "skip": Verb((), lambda _: Skip()),
+    "revise": Verb((), lambda _: Revise()),
+    "put-call": Verb(("call",), lambda o: PutCall(o.call)),
+    "answer-call": Verb(("call", "reply"), lambda o: AnswerCall(o.call, o.reply)),
+    "hint": Verb(("level",), lambda o: RequestHint(o.level)),
+    "answer-quiz": Verb(
+        ("question", "answer"), lambda o: AnswerQuiz(o.question, o.answer)
+    ),
+    "explain-back": Verb(
+        ("submission", "met", "of"), lambda o: ExplainBack(o.submission)
+    ),
+}
+VALUE_OPTIONS = (
+    "project",
+    "destination",
+    "call",
+    "reply",
+    "level",
+    "question",
+    "answer",
+    "submission",
+    "met",
+    "of",
+)
 
 STEP_ADVICE = {
     "goal": f"Teach the goal, then advance once the learner says they are ready; "
@@ -34,9 +93,32 @@ STEP_ADVICE = {
     f"checked; {LEARNER_REPLY}.",
     "review": f"Review the work with the learner, then advance once they confirm; "
     f"{LEARNER_REPLY}.",
-    "explain-back": f"Ask the explain-back question and submit the learner's own "
-    f"answer with explain-back; {LEARNER_REPLY}.",
+    "explain-back": f"Keep project editing off and pass --attest-no-edits until "
+    f"explain-back ends; ask its question and submit the learner's own answer with "
+    f"explain-back; {LEARNER_REPLY}.",
 }
+GATE_ADVICE = (
+    "Ask the learner, then rerun with --confirmed-by learner and the same key "
+    f"once they say yes; {LEARNER_REPLY}."
+)
+CONTROLS_ADVICE = (
+    "Stop editing the project, then rerun with --attest-no-edits and pass it on "
+    f"every command until explain-back ends; {NO_REPLY}."
+)
+COMMAND_CHECK_ADVICE = (
+    "The command line reports only observed checks and cannot run this command "
+    f"check, so tell the learner and ask whether to skip the lesson; {LEARNER_REPLY}."
+)
+UNCREDITED = Notice(
+    "uncredited",
+    "Recorded without --confirmed-by learner, so the answer earns the learner "
+    "no credit.",
+)
+HOST_ATTESTED = Notice(
+    "host_attested",
+    "Editing is off on the agent's own word (--attest-no-edits); Tutr cannot "
+    "verify it, so explain-back is host-attested.",
+)
 # A project refusal leaves the course started; the same key finishes the start.
 PROJECT_CODES = frozenset({"invalid_destination", "choice_required"})
 PROJECT_ADVICE = (
@@ -79,6 +161,106 @@ def key(value: str) -> str:
             "use 1 to 100 letters, digits, hyphens or underscores"
         )
     return value
+
+
+def whole(value: str, *, least: int = 0) -> int:
+    if not value.isdecimal() or int(value) < least:
+        raise argparse.ArgumentTypeError(f"use a whole number of {least} or more")
+    return int(value)
+
+
+def submission(path: str) -> str:
+    """Read the learner's explain-back answer, which never enters any record."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise argparse.ArgumentTypeError(f"cannot read {path}: {error}") from None
+
+
+def lesson_options(command: Parser) -> None:
+    """Add the options `advance` and `check` share: a revision, key and reply."""
+    command.add_argument("course", metavar="COURSE")
+    command.add_argument(
+        "--revision",
+        required=True,
+        type=whole,
+        metavar="N",
+        help="the revision this command was decided at, from the last envelope",
+    )
+    command.add_argument(
+        "--key", required=True, type=key, help="a fresh key, reused only to retry"
+    )
+    command.add_argument(
+        "--confirmed-by",
+        metavar="WHO",
+        help="learner, only when relaying the learner's own reply",
+    )
+
+
+def add_advance(advance: Parser) -> None:
+    lesson_options(advance)
+    advance.add_argument("verb", metavar="VERB", choices=tuple(ADVANCE_VERBS))
+    values = advance.add_argument_group("values some verbs need")
+    values.add_argument("--project", metavar="CHOICE", help="for choose-project")
+    values.add_argument("--destination", metavar="DIR", help="for choose-project")
+    values.add_argument("--call", metavar="ID", help="for put-call and answer-call")
+    values.add_argument(
+        "--reply", metavar="TEXT", help="the learner's own reply, for answer-call"
+    )
+    values.add_argument(
+        "--level",
+        type=partial(whole, least=1),
+        metavar="N",
+        help="the next help level, for hint",
+    )
+    for name in ("question", "answer"):
+        values.add_argument(
+            f"--{name}", type=whole, metavar="N", help="for answer-quiz, from 0"
+        )
+    values.add_argument(
+        "--submission",
+        type=submission,
+        metavar="FILE",
+        help="a file holding the learner's own answer, for explain-back",
+    )
+    values.add_argument(
+        "--met", type=whole, metavar="N", help="rubric criteria met, for explain-back"
+    )
+    values.add_argument(
+        "--of", type=whole, metavar="N", help="rubric criteria in all, for explain-back"
+    )
+    advance.set_defaults(
+        handler=advance_course, validate=partial(verb_options, advance)
+    )
+
+
+def verb_options(command: Parser, options: argparse.Namespace) -> None:
+    """Refuse a verb missing a value it needs, or given one it never uses."""
+    verb = ADVANCE_VERBS[options.verb]
+    missing = [name for name in verb.needs if getattr(options, name) is None]
+    if missing:
+        command.error(f"{options.verb} needs " + ", ".join(f"--{n}" for n in missing))
+    unused = [
+        name
+        for name in VALUE_OPTIONS
+        if name not in (*verb.needs, *verb.may) and getattr(options, name) is not None
+    ]
+    if unused:
+        command.error(
+            f"{options.verb} does not take " + ", ".join(f"--{n}" for n in unused)
+        )
+
+
+def add_check(check: Parser) -> None:
+    lesson_options(check)
+    check.add_argument("check", metavar="CHECK")
+    check.add_argument(
+        "--result",
+        required=True,
+        choices=("pass", "fail", "error"),
+        help="what the agent observed in the learner's saved work",
+    )
+    check.set_defaults(handler=check_course)
 
 
 def parser() -> Parser:
@@ -136,6 +318,16 @@ def parser() -> Parser:
         reader = commands.add_parser(mode, parents=[common], help=text)
         reader.add_argument("course", metavar="COURSE")
         reader.set_defaults(handler=partial(show, mode=mode))
+    add_advance(
+        commands.add_parser(
+            "advance", parents=[common], help="take one teaching step in a lesson"
+        )
+    )
+    add_check(
+        commands.add_parser(
+            "check", parents=[common], help="report an observed check's result"
+        )
+    )
     return root
 
 
@@ -143,6 +335,11 @@ def run(arguments: Sequence[str]) -> int:
     """Run one learner command and return its exit code."""
     try:
         options = parser().parse_args(list(arguments))
+        validate: Callable[[argparse.Namespace], None] | None = getattr(
+            options, "validate", None
+        )
+        if validate is not None:
+            validate(options)
     except UsageError as error:
         invalid = Envelope(
             code=INVALID_ARGUMENTS,
@@ -220,6 +417,7 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
             )
     try:
         view = session.view(audience="tutor")
+        starter, kept = enter_lesson(course, options.workspace, view)
     except CourseError as error:
         return refused(error, course=course)
     warnings = (
@@ -230,20 +428,64 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
     return from_view(
         view,
         course=course,
-        message=f"Started {course}, which {where(view)}.",
+        message=f"Started {course}, which {where(view)}.{starter}",
         advice=advice(course, view),
         content=True,
         progress=True,
-        warnings=warnings,
+        warnings=warnings + kept,
     )
 
 
-def replays(session: Session, action: Action, sdk_key: str) -> bool:
-    """Apply one action, returning whether its key had already applied it."""
+def replays(
+    session: Session, action: Action, sdk_key: str, *, revision: int | None = None
+) -> bool:
+    """Apply one action, returning whether its key had already applied it.
+
+    ``revision`` is the caller's expected revision; by default, the current one.
+    """
     before = session.view().revision
-    after = session.apply(action, expected_revision=before, request_key=sdk_key)
-    # A replay returns the original outcome, never a newer revision.
-    return after.revision <= before
+    after = session.apply(
+        action,
+        expected_revision=before if revision is None else revision,
+        request_key=sdk_key,
+    )
+    # A replay returns the original outcome, never a newer revision. Quiz answers
+    # write nothing, and repeating one is a fresh answer, never a replay.
+    return after.revision <= before and not isinstance(action, AnswerQuiz)
+
+
+def enter_lesson(
+    course: str, workspace: str, view: SessionView
+) -> tuple[str, tuple[Notice, ...]]:
+    """Copy the starter files of a lesson just entered, never overwriting any.
+
+    Only entering a lesson leaves it at its goal step. Starter files already in
+    place mean a retry; if only some are, none are copied and the learner's stay.
+    Returns a sentence naming what was copied, and any warning.
+    """
+    if view.position is None or view.position.step != "goal":
+        return "", ()
+    installed = open_installed_course(course, workspace=workspace)
+    lesson = next(
+        (i for i in installed.course.lessons if i.id == view.position.lesson), None
+    )
+    if lesson is None or not lesson.starter:
+        return "", ()
+    project = CliHost.project(installed)
+    if project is None or all((project.root / n).exists() for n in lesson.starter):
+        return "", ()
+    try:
+        copied = prepare_lesson(installed, project, lesson.id)
+    except CourseError as error:
+        # The lesson has started either way, so a failed copy only warns.
+        kept = (
+            "Some starter files are already in the project, so none were copied "
+            "and nothing was overwritten."
+            if error.code == "copy_conflict"
+            else f"No starter files were copied: {error.findings[0].message}"
+        )
+        return "", (Notice("starter_not_copied", kept),)
+    return f" Copied {', '.join(copied)} into the project.", ()
 
 
 def show(
@@ -258,7 +500,7 @@ def show(
         session = host.open(course, workspace=options.workspace)
         view = session.view(audience="learner" if mode == "progress" else "tutor")
     except CourseError as error:
-        return refused(error, course=course)
+        return refused(error, course=course, host=host)
     progress = view.progress
     tally = (
         f"{len(progress.passed)} of {progress.total} lessons passed, "
@@ -277,6 +519,124 @@ def show(
         advice=advice(course, view),
         content=mode != "progress",
         progress=mode != "next",
+        warnings=host_notices(host),
+    )
+
+
+def advance_course(options: argparse.Namespace, host: CliHost) -> Envelope:
+    """Apply one `tutr advance` verb under the caller's revision and key."""
+    course: str = options.course
+    verb: str = options.verb
+    if verb == "explain-back":
+        host.judged = (options.met, options.of)
+    try:
+        session = host.open(course, workspace=options.workspace)
+        replayed = replays(
+            session,
+            ADVANCE_VERBS[verb].action(options),
+            request_key(options.key),
+            revision=options.revision,
+        )
+        view = session.view(audience="tutor")
+        starter, kept = (
+            enter_lesson(course, options.workspace, view)
+            if verb == "advance"
+            else ("", ())
+        )
+    except CourseError as error:
+        return refused(error, course=course, host=host)
+    warnings = (Notice("replayed", f"Already applied under this key: {verb}"),)
+    return from_view(
+        view,
+        course=course,
+        message=outcome(verb, options, view, host) + starter,
+        advice=advice(course, view),
+        content=True,
+        progress=True,
+        warnings=(warnings if replayed else ()) + kept + host_notices(host),
+    )
+
+
+def outcome(
+    verb: str, options: argparse.Namespace, view: SessionView, host: CliHost
+) -> str:
+    """Say in one sentence what a verb did."""
+    if verb == "answer-call":
+        credit = "an uncredited" if host.uncredited_calls else "the learner's"
+        return f"Recorded {credit} answer to call {options.call}."
+    if verb == "put-call":
+        return f"Put call {options.call} to the learner."
+    if verb == "hint" and view.help is not None:
+        return f"Gave help level {view.help.level} ({view.help.kind})."
+    if verb == "answer-quiz" and view.quiz is not None:
+        result = "right" if view.quiz.correct else "wrong, so revisit it"
+        return f"Quiz question {view.quiz.question} was answered {result}."
+    if verb == "explain-back":
+        lesson = None if view.position is None else view.position.lesson
+        judged = [item for item in view.judgements if item.lesson == lesson]
+        if judged:
+            result = "passed" if judged[-1].passed else "did not pass"
+            return (
+                f"Recorded the explain-back judgement, {judged[-1].met} of "
+                f"{judged[-1].of} criteria met, which {result}."
+            )
+    done = {
+        "choose-project": "Chose the project",
+        "skip": "Skipped the lesson",
+        "revise": "Went back to revise",
+    }
+    return f"{done.get(verb, 'Moved on')}; {options.course} {where(view)}."
+
+
+def check_course(options: argparse.Namespace, host: CliHost) -> Envelope:
+    """Report the agent's observation of the learner's saved work."""
+    course: str = options.course
+    try:
+        installed = open_installed_course(course, workspace=options.workspace)
+    except CourseError as error:
+        return refused(error, course=course)
+    # Only observed checks take the agent's report. A command check finds no
+    # evidence service, so the session refuses it before any gate or admission.
+    observed = any(
+        check.id == options.check and check.kind == "observe"
+        for lesson in installed.course.lessons
+        for check in lesson.checks
+    )
+    host.observed = options.result if observed else None
+    try:
+        session = host.open(course, workspace=options.workspace)
+        replayed = replays(
+            session,
+            RunCheck(options.check),
+            request_key(options.key),
+            revision=options.revision,
+        )
+        view = session.view(audience="tutor")
+    except CourseError as error:
+        command = not observed and error.code == "unsupported_capability"
+        return refused(
+            error,
+            course=course,
+            host=host,
+            advice=COMMAND_CHECK_ADVICE if command else None,
+        )
+    warnings = (Notice("replayed", "Already applied under this key: check"),)
+    return from_view(
+        view,
+        course=course,
+        message=f"Reported check {options.check} as {options.result}; "
+        f"{course} {where(view)}.",
+        advice=advice(course, view),
+        content=True,
+        progress=True,
+        warnings=(warnings if replayed else ()) + host_notices(host),
+    )
+
+
+def host_notices(host: CliHost) -> tuple[Notice, ...]:
+    """Disclose what rests on the agent's word alone."""
+    return ((HOST_ATTESTED,) if host.attested_controls else ()) + (
+        (UNCREDITED,) if host.uncredited_calls else ()
     )
 
 
@@ -310,13 +670,38 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
 
 
 def refused(
-    error: CourseError, *, course: str | None, advice: str | None = None
+    error: CourseError,
+    *,
+    course: str | None,
+    advice: str | None = None,
+    host: CliHost | None = None,
 ) -> Envelope:
+    """Report a refusal, naming the missing word when the host's reports caused it.
+
+    A gate the agent did not confirm refuses at once, before anything is
+    written. Assessment controls the agent did not attest refuse explain-back.
+    """
+    if host is not None and host.unconfirmed_gates and error.code == "invalid_action":
+        return Envelope(
+            code="confirmation_required",
+            message=f"The {host.unconfirmed_gates[-1]} gate needs the learner's own "
+            "yes; nothing was written.",
+            advice=GATE_ADVICE,
+            course=course,
+        )
+    controls = (
+        host is not None
+        and host.unattested_controls
+        and error.code == "unsupported_capability"
+    )
     finding = error.findings[0]
     return Envelope(
         code=error.code,
-        message=finding.message,
-        advice=advice or refusal_advice(error, course),
+        message="Explain-back needs project editing off, and this command did not "
+        "attest that."
+        if controls
+        else finding.message,
+        advice=CONTROLS_ADVICE if controls else advice or refusal_advice(error, course),
         course=course,
     )
 
