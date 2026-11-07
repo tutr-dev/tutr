@@ -1,3 +1,30 @@
 Tutr SDK and CLI foundation.
 
-Display command-line help and the installed package version.
+Display command-line help and the installed package version, and teach an
+installed course through these learner commands:
+
+  tutr course add SOURCE
+      Install a course: a local folder, gh:owner/repo[@rev][#folder] or
+      git+https://...
+  tutr start COURSE --project CHOICE [--destination DIR]
+             [--confirmed-by learner] --key KEY
+      Start the course, prepare the chosen project (such as own or ./starter)
+      and open the first step. Without --confirmed-by learner it refuses and
+      writes nothing. Rerunning with the same key replays what applied.
+  tutr next COURSE
+      Show the current step without changing anything.
+  tutr resume COURSE
+      Show the current step with a progress summary, or recovery advice.
+  tutr progress COURSE
+      Show lessons passed and skipped, objectives and assurance.
+
+Every learner command takes --workspace DIR (default: the current folder),
+--json and --attest-no-edits. With --json, standard output holds one JSON
+envelope; human text always goes to standard error. The envelope's content is
+the tutor view: adapt it, and never show it raw to the learner.
+
+A key is a fresh string you pick for each intended action. Reuse it only to
+retry that action.
+
+Exit codes: 0 the command succeeded, 2 invalid input, 3 refusal, 4 runtime or
+recovery error.

@@ -1,0 +1,170 @@
+"""The one JSON envelope a learner command reports, and its exit code.
+
+The envelope's ``content`` is the trusted tutor view. Human text never repeats
+it, because standard error may be shown to the learner.
+"""
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, TextIO
+
+from tutr.course import Finding
+from tutr.session import Progress, SessionView
+
+VERSION = "0.1"
+OK = "ok"
+INVALID_ARGUMENTS = "invalid_arguments"
+
+EXIT_OK = 0
+EXIT_INVALID = 2
+EXIT_REFUSED = 3
+EXIT_RUNTIME = 4
+
+# These report failed work or damaged storage; every other code is a refusal.
+RUNTIME_CODES = frozenset({"recovery_required", "host_error", "source_unavailable"})
+
+# SDK action names, as the `tutr advance` verbs (or `tutr check`) that apply them.
+# Start has no verb: `tutr start` applies it with the learner's confirmation.
+VERBS = {
+    "ChooseProject": "choose-project",
+    "Advance": "advance",
+    "Skip": "skip",
+    "Revise": "revise",
+    "PutCall": "put-call",
+    "AnswerCall": "answer-call",
+    "RequestHint": "hint",
+    "AnswerQuiz": "answer-quiz",
+    "ExplainBack": "explain-back",
+    "RunCheck": "check",
+}
+
+
+@dataclass(frozen=True)
+class Notice:
+    """One warning: a stable code and a sentence for the agent."""
+
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class Envelope:
+    code: str
+    message: str
+    advice: str
+    course: str | None = None
+    context: str | None = None
+    revision: int | None = None
+    position: Mapping[str, str] | None = None
+    content: Mapping[str, str] = field(default_factory=dict[str, str])
+    legal_actions: tuple[str, ...] = ()
+    progress: Mapping[str, Any] | None = None
+    warnings: tuple[Notice, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        return self.code == OK
+
+    @property
+    def exit_code(self) -> int:
+        if self.ok:
+            return EXIT_OK
+        if self.code == INVALID_ARGUMENTS:
+            return EXIT_INVALID
+        return EXIT_RUNTIME if self.code in RUNTIME_CODES else EXIT_REFUSED
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "tutr": VERSION,
+            "ok": self.ok,
+            "code": self.code,
+            "message": self.message,
+            "course": self.course,
+            "context": self.context,
+            "revision": self.revision,
+            "position": None if self.position is None else dict(self.position),
+            "content": dict(self.content),
+            "legal_actions": list(self.legal_actions),
+            "progress": None if self.progress is None else dict(self.progress),
+            "warnings": [
+                {"code": item.code, "message": item.message} for item in self.warnings
+            ],
+            "advice": self.advice,
+        }
+
+
+def notices(findings: Sequence[Finding]) -> tuple[Notice, ...]:
+    return tuple(Notice(item.code, item.message) for item in findings)
+
+
+def progress_json(progress: Progress) -> dict[str, Any]:
+    return {
+        "passed": list(progress.passed),
+        "skipped": list(progress.skipped),
+        "objectives": [
+            {
+                "id": item.id,
+                "lesson": item.lesson,
+                "evidence": item.evidence,
+                "assurance": item.assurance,
+            }
+            for item in progress.objectives
+        ],
+        "total": progress.total,
+        "complete": progress.complete,
+        "assurance": progress.assurance,
+    }
+
+
+def from_view(
+    view: SessionView,
+    *,
+    course: str,
+    message: str,
+    advice: str,
+    content: bool,
+    progress: bool,
+    warnings: tuple[Notice, ...] = (),
+) -> Envelope:
+    """Report a session view, with tutor content and progress only on request."""
+    return Envelope(
+        code=OK,
+        message=message,
+        advice=advice,
+        course=course,
+        context=view.context.profile,
+        revision=view.revision,
+        position=None
+        if view.position is None
+        else {"lesson": view.position.lesson, "step": view.position.step},
+        content=dict(view.content) if content else {},
+        legal_actions=tuple(
+            VERBS[name] for name in view.legal_actions if name in VERBS
+        ),
+        progress=progress_json(view.progress) if progress else None,
+        warnings=notices(view.findings) + warnings,
+    )
+
+
+def emit(
+    envelope: Envelope,
+    *,
+    as_json: bool,
+    out: TextIO,
+    err: TextIO,
+    human: str | None = None,
+) -> int:
+    """Write human text to ``err``, the envelope to ``out`` if asked, and exit."""
+    if human is None:
+        lead = (
+            envelope.message
+            if envelope.ok
+            else f"tutr: {envelope.code}: {envelope.message}"
+        )
+        cautions = "".join(f"{item.message}\n" for item in envelope.warnings)
+        human = f"{lead}\n{cautions}{envelope.advice}\n"
+    err.write(human)
+    if as_json:
+        out.write(json.dumps(envelope.to_json()) + "\n")
+    return envelope.exit_code
