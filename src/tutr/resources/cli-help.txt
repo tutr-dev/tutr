@@ -17,6 +17,17 @@ installed course through these learner commands:
       Show the current step with a progress summary, or recovery advice.
   tutr progress COURSE
       Show lessons passed and skipped, objectives and assurance.
+  tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner]
+      Take one step. VERB is choose-project (--project CHOICE
+      [--destination DIR]), advance, skip, revise, put-call (--call ID),
+      answer-call (--call ID --reply TEXT), hint (--level N, the next level),
+      answer-quiz (--question N --answer N) or explain-back (--submission FILE
+      --met N --of N, the rubric criteria you judged met). Entering a lesson
+      copies its starter files into the project, never overwriting any.
+  tutr check COURSE CHECK --revision N --key KEY --confirmed-by learner
+             --result pass|fail|error
+      Report what you observed in the learner's saved work for an observed
+      check. Command checks are refused.
 
 Every learner command takes --workspace DIR (default: the current folder),
 --json and --attest-no-edits. With --json, standard output holds one JSON
@@ -24,7 +35,18 @@ envelope; human text always goes to standard error. The envelope's content is
 the tutor view: adapt it, and never show it raw to the learner.
 
 A key is a fresh string you pick for each intended action. Reuse it only to
-retry that action.
+retry that action. --revision is the revision from the envelope you acted on;
+if the course has moved on since, a fresh key refuses with stale_revision.
+
+Pass --confirmed-by learner only when relaying the learner's own reply.
+Without it, a step that needs the learner's yes refuses and writes nothing,
+and a call answer earns the learner no credit.
+
+Explain-back needs project editing off. Stop editing, and pass
+--attest-no-edits on every command from entering explain-back until leaving
+it. Without it, those commands refuse, except progress, and revise or skip,
+which still leave explain-back. Tutr cannot verify this, so it reports
+explain-back as host-attested.
 
 Exit codes: 0 the command succeeded, 2 invalid input, 3 refusal, 4 runtime or
 recovery error.

@@ -5,4 +5,6 @@ human text to standard error. Importing this package loads nothing else, so the
 top-level shell can check a command name cheaply before dispatching.
 """
 
-COMMANDS = frozenset({"course", "start", "next", "resume", "progress"})
+COMMANDS = frozenset(
+    {"course", "start", "next", "resume", "progress", "advance", "check"}
+)

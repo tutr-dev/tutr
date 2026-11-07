@@ -1,0 +1,340 @@
+"""An installed `tutr` works through lessons with `advance` and `check` alone."""
+
+import json
+import shutil
+from importlib.resources import files
+from pathlib import Path
+
+import pytest
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[1]
+MINIMAL = ROOT / "examples" / "minimal"
+# Its first lesson declares a command check, which the command line cannot run.
+COMMAND_COURSE = ROOT / "tests/fixtures/contracts/0.1/examples/starter-project"
+REPLY = "A weekly plan for my allotment."
+LEARNER = ("--confirmed-by", "learner")
+ATTEST = ("--attest-no-edits",)
+
+
+@pytest.fixture
+def cli(consumers, tmp_path):
+    consumer = consumers("wheel", "learner lesson command line mismatch")
+    courses = tmp_path / "courses"
+    for source in (MINIMAL, COMMAND_COURSE):
+        shutil.copytree(source, courses / source.name)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    schema = json.loads(
+        files("tutr")
+        .joinpath("resources", "tutr", "schemas", "cli.schema.json")
+        .read_text()
+    )
+    validator = Draft202012Validator(schema)
+
+    class Cli:
+        def __init__(self):
+            self.workspace = workspace
+            self.revision = None
+
+        def run(self, *args):
+            result = consumer.run(
+                consumer.console, *args, "--workspace", workspace, "--json"
+            )
+            value = json.loads(result.stdout)
+            validator.validate(value)
+            assert result.stderr
+            return result.returncode, value
+
+        def ok(self, *args):
+            code, value = self.run(*args)
+            assert (code, value["ok"], value["code"]) == (0, True, "ok"), value
+            if value["revision"] is not None:
+                self.revision = value["revision"]
+            return value
+
+        def refused(self, code, *args):
+            exit_code, value = self.run(*args)
+            assert (exit_code, value["ok"], value["code"]) == (3, False, code), value
+            assert value["advice"]
+            return value
+
+        def begin(self, course, *project):
+            self.ok("course", "add", courses / course)
+            return self.ok(
+                "start", course, *project, *LEARNER, "--key", f"start-{course}"
+            )
+
+        def advance(self, course, verb, key, *extra, revision=None):
+            current = self.revision if revision is None else revision
+            return (
+                "advance",
+                course,
+                verb,
+                "--revision",
+                str(current),
+                "--key",
+                key,
+                *extra,
+            )
+
+        def check(self, course, check, key, result, *extra):
+            return (
+                "check",
+                course,
+                check,
+                "--revision",
+                str(self.revision),
+                "--key",
+                key,
+                "--result",
+                result,
+                *extra,
+            )
+
+        def progress(self, course):
+            return self.ok("progress", course)["progress"]
+
+        def portable(self, course):
+            path = workspace / ".agents" / "courses" / course / "progress.json"
+            return json.loads(path.read_text())
+
+    return Cli()
+
+
+def at(view):
+    return (view["position"]["lesson"], view["position"]["step"])
+
+
+def warnings(view):
+    return {item["code"] for item in view["warnings"]}
+
+
+def test_minimal_course_completes_through_cli(cli, tmp_path):
+    started = cli.begin("minimal", "--project", "./starter", "--destination", "plan")
+    assert at(started) == ("intro", "goal")
+
+    built = cli.ok(*cli.advance("minimal", "advance", "goal-done", *LEARNER))
+    assert at(built) == ("intro", "build")
+    helped = cli.ok(
+        *cli.advance("minimal", "hint", "first-hint", "--level", "1", *LEARNER)
+    )
+    assert at(helped) == ("intro", "build")
+    calls = cli.ok(*cli.advance("minimal", "advance", "to-calls"))
+    assert at(calls) == ("intro", "calls")
+    assert {"put-call", "answer-call"} <= set(calls["legal_actions"])
+    cli.ok(*cli.advance("minimal", "put-call", "ask-goal", "--call", "choose-goal"))
+    answered = cli.ok(
+        *cli.advance(
+            "minimal",
+            "answer-call",
+            "goal-answer",
+            "--call",
+            "choose-goal",
+            "--reply",
+            REPLY,
+            *LEARNER,
+        )
+    )
+    assert "uncredited" not in warnings(answered)
+    assert at(cli.ok(*cli.advance("minimal", "advance", "intro-review"))) == (
+        "intro",
+        "review",
+    )
+    cli.ok(*cli.advance("minimal", "advance", "intro-done", *LEARNER))
+    assert cli.progress("minimal")["passed"] == ["intro"]
+
+    entering = cli.advance("minimal", "advance", "enter-make")
+    made = cli.ok(*entering)
+    assert at(made) == ("make", "goal")
+    plan = cli.workspace / "plan" / "plan.md"
+    assert plan.read_bytes() == (MINIMAL / "make" / "starter" / "plan.md").read_bytes()
+    # The learner's edit survives a retry, because starter copies never overwrite.
+    plan.write_text("# My plan\n\nGoal: grow herbs\n\nNext step: buy pots\n")
+    again = cli.ok(*entering)
+    assert (again["revision"], at(again)) == (made["revision"], ("make", "goal"))
+    assert "replayed" in warnings(again)
+    assert "Goal: grow herbs" in plan.read_text()
+
+    cli.ok(*cli.advance("minimal", "advance", "make-goal", *LEARNER))
+    checking = cli.ok(*cli.advance("minimal", "advance", "to-check"))
+    assert at(checking) == ("make", "check")
+    assert "check" in checking["legal_actions"]
+    checked = cli.ok(
+        *cli.check("minimal", "plan-present", "plan-seen", "pass", *LEARNER)
+    )
+    assert checked["revision"] == checking["revision"] + 1
+    cli.ok(*cli.advance("minimal", "advance", "make-review"))
+    cli.ok(*cli.advance("minimal", "advance", "make-done", *LEARNER))
+    assert cli.progress("minimal")["passed"] == ["intro", "make"]
+
+    cli.ok(*cli.advance("minimal", "advance", "enter-finish"))
+    review = cli.ok(*cli.advance("minimal", "advance", "finish-goal", *LEARNER))
+    assert at(review) == ("finish", "review")
+    explaining = cli.ok(
+        *cli.advance("minimal", "advance", "start-explaining", *LEARNER, *ATTEST)
+    )
+    assert at(explaining) == ("finish", "explain-back")
+    assert "explain-back" in explaining["legal_actions"]
+    assert explaining["content"]["Explain back"]
+    assert "host_attested" in warnings(explaining)
+    answer = tmp_path / "explanation.txt"
+    answer.write_text("Buying pots first means the herbs can be planted this week.")
+    judged = cli.ok(
+        *cli.advance(
+            "minimal",
+            "explain-back",
+            "my-explanation",
+            "--submission",
+            answer,
+            "--met",
+            "1",
+            "--of",
+            "1",
+            *ATTEST,
+        )
+    )
+    assert judged["revision"] == explaining["revision"] + 1
+    cli.ok(*cli.advance("minimal", "advance", "finish-done", *ATTEST))
+
+    progress = cli.progress("minimal")
+    assert progress["passed"] == ["intro", "make", "finish"]
+    assert progress["skipped"] == []
+    assert progress["complete"] is True
+    assert progress["assurance"] == "host-attested"
+    assert [
+        (item["id"], item["lesson"], item["evidence"], item["assurance"])
+        for item in progress["objectives"]
+    ] == [
+        ("plan-written", "make", "observed", "host-attested"),
+        ("choice-explained", "finish", "explained", "host-attested"),
+    ]
+    assert cli.portable("minimal")["calls"] == {"choose-goal": "learner"}
+
+
+def test_refusals_exit_3(cli, tmp_path):
+    cli.begin("minimal", "--project", "own")
+    before = cli.revision
+    for confirmation in ((), ("--confirmed-by", "tutor")):
+        gate = cli.refused(
+            "confirmation_required",
+            *cli.advance("minimal", "advance", "unconfirmed", *confirmation),
+        )
+        assert "--confirmed-by learner" in gate["advice"]
+    assert cli.ok("resume", "minimal")["revision"] == before
+    cli.refused(
+        "stale_revision",
+        *cli.advance("minimal", "advance", "stale", *LEARNER, revision=before - 1),
+    )
+    assert cli.ok("resume", "minimal")["revision"] == before
+
+    # Skipping the first two lessons reaches explain-back quickly.
+    cli.ok(*cli.advance("minimal", "skip", "skip-intro", *LEARNER))
+    cli.ok(*cli.advance("minimal", "advance", "enter-make"))
+    cli.ok(*cli.advance("minimal", "skip", "skip-make", *LEARNER))
+    cli.ok(*cli.advance("minimal", "advance", "enter-finish"))
+    review = cli.ok(*cli.advance("minimal", "advance", "finish-goal", *LEARNER))
+    unattested = cli.refused(
+        "unsupported_capability",
+        *cli.advance("minimal", "advance", "explain-now", *LEARNER),
+    )
+    assert "--attest-no-edits" in unattested["advice"]
+    assert cli.ok("resume", "minimal")["revision"] == review["revision"]
+    assert at(cli.ok("next", "minimal")) == ("finish", "review")
+
+    entered = cli.ok(
+        *cli.advance("minimal", "advance", "explain-now", *LEARNER, *ATTEST)
+    )
+    assert at(entered) == ("finish", "explain-back")
+    for reader in ("next", "resume"):
+        refused = cli.refused("unsupported_capability", reader, "minimal")
+        assert "--attest-no-edits" in refused["advice"]
+        shown = cli.ok(reader, "minimal", *ATTEST)
+        assert at(shown) == ("finish", "explain-back")
+        assert shown["content"]["Explain back"]
+        assert "host_attested" in warnings(shown)
+    answer = tmp_path / "explanation.txt"
+    answer.write_text("It is the smallest step toward the goal.")
+    judgement = ("--submission", answer, "--met", "1", "--of", "1")
+    unattested_answer = cli.advance(
+        "minimal", "explain-back", "unattested-answer", *judgement
+    )
+    cli.refused("unsupported_capability", *unattested_answer)
+    cli.refused(
+        "unsupported_capability",
+        *cli.advance("minimal", "advance", "finish-unattested"),
+    )
+    assert cli.ok("resume", "minimal", *ATTEST)["revision"] == entered["revision"]
+    # Leaving explain-back never needs the attestation.
+    revised = cli.ok(*cli.advance("minimal", "revise", "back-to-goal", *LEARNER))
+    assert at(revised) == ("finish", "goal")
+    assert "host_attested" not in warnings(revised)
+
+    cli.begin("starter-project", "--project", "own")
+    cli.ok(*cli.advance("starter-project", "advance", "plan-goal", *LEARNER))
+    cli.ok(*cli.advance("starter-project", "advance", "plan-calls"))
+    at_check = cli.ok(*cli.advance("starter-project", "advance", "plan-check"))
+    assert at(at_check) == ("write-the-plan", "check")
+    cli.refused(
+        "unsupported_capability",
+        *cli.check("starter-project", "plan-has-steps", "run-it", "pass", *LEARNER),
+    )
+    assert cli.ok("resume", "starter-project")["revision"] == at_check["revision"]
+
+
+def test_key_replay_and_answer_call_admission(cli):
+    cli.begin("minimal", "--project", "own")
+    first = cli.advance("minimal", "advance", "ready-to-build", *LEARNER)
+    built = cli.ok(*first)
+    assert at(built) == ("intro", "build")
+    replayed = cli.ok(*first)
+    assert (replayed["revision"], at(replayed)) == (built["revision"], at(built))
+    assert "replayed" in warnings(replayed)
+
+    cli.ok(*cli.advance("minimal", "advance", "to-calls"))
+    cli.ok(*cli.advance("minimal", "put-call", "ask", "--call", "choose-goal"))
+    answer = cli.advance(
+        "minimal", "answer-call", "relayed", "--call", "choose-goal", "--reply", REPLY
+    )
+    answered = cli.ok(*answer)
+    assert "uncredited" in warnings(answered)
+    assert cli.portable("minimal").get("calls", {}) == {}
+    for confirmation in ((), LEARNER):
+        cli.refused("invalid_admission", *answer, *confirmation)
+    assert cli.ok("resume", "minimal")["revision"] == answered["revision"]
+
+    cli.ok(*cli.advance("minimal", "put-call", "ask-again", "--call", "choose-goal"))
+    credited = cli.ok(
+        *cli.advance(
+            "minimal",
+            "answer-call",
+            "relayed-again",
+            "--call",
+            "choose-goal",
+            "--reply",
+            REPLY,
+            *LEARNER,
+        )
+    )
+    assert "uncredited" not in warnings(credited)
+    assert cli.portable("minimal")["calls"] == {"choose-goal": "learner"}
+
+
+def test_skipped_step_is_not_passed(cli):
+    cli.begin("minimal", "--project", "./starter", "--destination", "plan")
+    cli.ok(*cli.advance("minimal", "skip", "skip-intro", *LEARNER))
+    progress = cli.progress("minimal")
+    assert (progress["passed"], progress["skipped"]) == ([], ["intro"])
+
+    cli.ok(*cli.advance("minimal", "advance", "enter-make"))
+    cli.ok(*cli.advance("minimal", "advance", "make-goal", *LEARNER))
+    cli.ok(*cli.advance("minimal", "advance", "to-check"))
+    cli.ok(*cli.check("minimal", "plan-present", "plan-seen", "pass", *LEARNER))
+    cli.ok(*cli.advance("minimal", "skip", "skip-make", *LEARNER))
+
+    for reader in ("progress", "resume"):
+        progress = cli.ok(reader, "minimal")["progress"]
+        assert progress["passed"] == []
+        assert progress["skipped"] == ["intro", "make"]
+        assert progress["objectives"] == []
+        assert progress["complete"] is False
