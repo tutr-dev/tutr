@@ -1,0 +1,17 @@
+{
+  "name": "tutr-dev",
+  "owner": {
+    "name": "Tutr"
+  },
+  "metadata": {
+    "description": "The Tutr plugin: hands-on courses with your coding agent."
+  },
+  "plugins": [
+    {
+      "name": "tutr",
+      "source": "./plugins/tutr",
+      "description": "Take hands-on Tutr courses with your coding agent. Tutr runs through uv, and only your own replies earn credit.",
+      "category": "learning"
+    }
+  ]
+}

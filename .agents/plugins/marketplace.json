@@ -1,0 +1,17 @@
+{
+  "name": "tutr-dev",
+  "interface": {
+    "displayName": "Tutr"
+  },
+  "plugins": [
+    {
+      "name": "tutr",
+      "source": "./plugins/tutr",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Education"
+    }
+  ]
+}
