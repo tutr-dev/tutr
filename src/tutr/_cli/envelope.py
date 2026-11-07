@@ -6,10 +6,10 @@ it, because standard error may be shown to the learner.
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, TextIO
 
-from tutr.course import Finding
+from tutr.course import CourseError, Finding, open_installed_course
 from tutr.session import Progress, SessionView
 
 VERSION = "0.1"
@@ -46,6 +46,13 @@ class Notice:
 
     code: str
     message: str
+
+
+FEEDBACK_UNSUPPORTED = Notice(
+    "feedback_unsupported",
+    "This course asks for feedback, which this version of Tutr does not support: "
+    "it asks no consent and sends nothing, so tell the learner none is collected.",
+)
 
 
 @dataclass(frozen=True)
@@ -96,6 +103,24 @@ class Envelope:
 
 def notices(findings: Sequence[Finding]) -> tuple[Notice, ...]:
     return tuple(Notice(item.code, item.message) for item in findings)
+
+
+def with_feedback_notice(envelope: Envelope, *, workspace: str) -> Envelope:
+    """Warn when the envelope's installed course declares feedback.
+
+    Feedback consent and sending are deferred, so Tutr never sends feedback. The
+    warning lets the agent tell the learner that none is collected. A course that
+    cannot be opened adds no warning; any command that uses it refuses with why.
+    """
+    if envelope.course is None:
+        return envelope
+    try:
+        installed = open_installed_course(envelope.course, workspace=workspace)
+    except CourseError:
+        return envelope
+    if installed.course.feedback is None:
+        return envelope
+    return replace(envelope, warnings=(*envelope.warnings, FEEDBACK_UNSUPPORTED))
 
 
 def progress_json(progress: Progress) -> dict[str, Any]:

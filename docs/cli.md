@@ -1,0 +1,173 @@
+# The learner command line
+
+An agent teaches an installed course by running `tutr` commands on the learner's behalf.
+Each command reads or changes one installed course through the session SDK, then reports the result.
+With `--json`, it writes one JSON envelope to standard output; human text always goes to standard error.
+The agent reads the envelope, adapts its content for the learner and follows its advice.
+
+The command line cannot hear the learner.
+The agent relays the learner's yes with `--confirmed-by learner`, and Tutr records exactly that.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `tutr course add SOURCE` | Installs a course into the workspace. `SOURCE` is a local folder, `gh:owner/repo[@rev][#folder]` or `git+https://...`. |
+| `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
+| `tutr next COURSE` | Shows the current step without changing anything. |
+| `tutr resume COURSE` | Shows the current step with a progress summary. |
+| `tutr progress COURSE` | Shows lessons passed and skipped, objectives and assurance. |
+| `tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner] [values]` | Takes one teaching step, named by `VERB`. |
+| `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
+
+Every command above takes three shared options:
+
+- `--workspace DIR` names the learner's workspace. It defaults to the current folder.
+- `--json` writes the envelope to standard output.
+- `--attest-no-edits` states that project editing is off, for explain-back.
+
+### Starting a course
+
+`tutr start` needs the learner's own yes.
+Without `--confirmed-by learner`, it refuses with `confirmation_required` and writes nothing.
+
+`--project` names a project option the course declares, such as `own` or `./starter`.
+A copied project also needs `--destination`.
+If the project choice is refused with `invalid_destination` or `choice_required`, the course stays started.
+Rerun `tutr start` with the same key and a corrected project to finish.
+
+### Advance verbs
+
+`tutr advance` takes one verb, with only the values that verb uses.
+
+| Verb | Values it needs |
+| --- | --- |
+| `choose-project` | `--project CHOICE`, and `--destination DIR` if the option is copied |
+| `advance` | none |
+| `skip` | none |
+| `revise` | none |
+| `put-call` | `--call ID` |
+| `answer-call` | `--call ID --reply TEXT`, the learner's own reply |
+| `hint` | `--level N`, the next help level, from 1 |
+| `answer-quiz` | `--question N --answer N`, each counted from 0 |
+| `explain-back` | `--submission FILE --met N --of N` |
+
+A verb missing a value it needs, or given one it does not use, is invalid input.
+
+For `explain-back`, `FILE` holds the learner's own answer.
+Tutr reads it to pass to the session and keeps it in no record.
+`--met` and `--of` are the rubric criteria the agent judged met, and the criteria in all.
+
+Entering a lesson with `tutr start` or the `advance` verb copies that lesson's starter files into the project.
+It never overwrites a file.
+If all of them are already there, the command is a retry and copies nothing.
+If only some are, it copies none and warns with `starter_not_copied`.
+Any other failed copy gives the same warning, and the lesson starts either way.
+
+### Checks
+
+Only observed checks take the agent's report.
+`--result` is `pass`, `fail` or `error`, as the agent observed in the learner's saved work.
+The command line cannot run a command check.
+Reporting one refuses with `unsupported_capability`, and the advice is to ask the learner whether to skip the lesson.
+
+## Keys and revisions
+
+A key is a fresh string that the agent picks for each intended action.
+It uses 1 to 100 letters, digits, hyphens or underscores.
+Reuse a key only to retry the same action.
+A retry applies nothing new, and the envelope carries a `replayed` warning.
+Quiz answers write nothing, so repeating one is a fresh answer, never a replay.
+Reusing a key for a different action refuses with `request_conflict`.
+
+`--revision` is the revision from the envelope the agent acted on.
+If the course has moved on since, a fresh key refuses with `stale_revision`.
+
+## The learner's word
+
+Pass `--confirmed-by learner` only when relaying the learner's own reply.
+Any other value counts as no confirmation.
+
+Without it, a step that needs the learner's yes refuses with `confirmation_required` and writes nothing.
+An `answer-call` without it is still recorded, but earns the learner no credit.
+That envelope carries an `uncredited` warning.
+
+## Explain-back and editing
+
+Explain-back needs project editing off.
+Stop editing the project, then pass `--attest-no-edits` on every command from entering explain-back until leaving it.
+
+Without it, those commands refuse with `unsupported_capability`.
+Three still work: `progress`, and the `revise` and `skip` verbs, which leave explain-back.
+
+Tutr cannot verify the attestation, so it reports explain-back as host-attested.
+Envelopes from commands that relied on it carry a `host_attested` warning.
+
+## The envelope
+
+| Field | Meaning |
+| --- | --- |
+| `tutr` | The envelope version, `"0.1"`. |
+| `ok` | `true` only when `code` is `ok`. |
+| `code` | `ok`, or a stable refusal or error code. |
+| `message` | One sentence saying what happened. |
+| `course` | The course name, or `null` when no course was named. |
+| `context` | The course's contract context, such as `host-attested`, or `null`. |
+| `revision` | The course's committed revision, or `null`. |
+| `position` | `{"lesson": ..., "step": ...}`, or `null` outside a lesson. |
+| `content` | The tutor view of the current step. It is empty when a command shows none. |
+| `legal_actions` | The advance verbs, and `check`, that the current step allows. |
+| `progress` | Lessons `passed` and `skipped`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
+| `warnings` | A list of `{"code": ..., "message": ...}` objects. |
+| `advice` | One sentence naming the next step and whether it needs the learner's reply. |
+
+`content` is for the agent, never for the learner as it stands.
+Adapt it in your own words.
+Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint` and `quiz-why`, as the step allows.
+Standard error may be shown to the learner, so it never repeats `content`.
+
+Which commands fill `content` and `progress`:
+
+| Command | `content` | `progress` |
+| --- | --- | --- |
+| `course add` | empty | `null` |
+| `start`, `resume`, `advance`, `check` | filled | filled |
+| `next` | filled | `null` |
+| `progress` | empty | filled |
+
+A refusal carries `code`, `message`, `advice` and `course`, with no position, content or progress.
+
+### Warnings
+
+| Code | Meaning |
+| --- | --- |
+| `replayed` | The key had already applied this action, so nothing new was written. |
+| `starter_not_copied` | The lesson started, but its starter files were not copied. |
+| `uncredited` | A call answer was recorded without `--confirmed-by learner`, so it earns no credit. |
+| `host_attested` | Editing is off on the agent's word alone, so explain-back is host-attested. |
+| `feedback_unsupported` | The course asks for feedback, which this version of Tutr does not support. |
+
+Course and session findings also appear as warnings, with their contract codes, such as `missing-outcome`.
+
+### Course feedback is not supported
+
+A course may declare feedback under `metadata.tutr.feedback`.
+This version of Tutr does not support feedback.
+It asks the learner for no consent and sends no feedback, to the declared destination or anywhere else.
+
+So that the course does not seem to collect feedback, every envelope that names such an installed course carries `feedback_unsupported`.
+That includes refusals.
+Tell the learner that no feedback is being collected.
+
+## Exit codes
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The command succeeded. |
+| 2 | Invalid input, with code `invalid_arguments`. |
+| 3 | A refusal, such as `confirmation_required` or `stale_revision`. |
+| 4 | A runtime or recovery error: `recovery_required`, `host_error` or `source_unavailable`. |
+
+With `--json`, invalid input still writes an envelope, and standard error shows the usage.
+A `recovery_required` error means the course's records need inspection.
+Stop, and tell the learner, before doing anything else.

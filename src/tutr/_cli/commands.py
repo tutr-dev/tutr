@@ -16,6 +16,7 @@ from tutr._cli.envelope import (
     emit,
     from_view,
     notices,
+    with_feedback_notice,
 )
 from tutr._cli.host import CliHost, request_key
 from tutr.course import CourseError, open_installed_course, prepare_lesson
@@ -358,9 +359,8 @@ def run(arguments: Sequence[str]) -> int:
         attest_no_edits=options.attest_no_edits,
     )
     handler: Handler = options.handler
-    return emit(
-        handler(options, host), as_json=options.json, out=sys.stdout, err=sys.stderr
-    )
+    envelope = with_feedback_notice(handler(options, host), workspace=options.workspace)
+    return emit(envelope, as_json=options.json, out=sys.stdout, err=sys.stderr)
 
 
 def add_course(options: argparse.Namespace, host: CliHost) -> Envelope:
