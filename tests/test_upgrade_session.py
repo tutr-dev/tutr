@@ -155,13 +155,21 @@ def test_upgrade_cannot_reuse_a_consumed_ephemeral_quiz_key(tmp_path):
         session.apply(
             action, expected_revision=revision, request_key=f"step-{revision}"
         )
-    session.apply(AnswerQuiz(0, 0), expected_revision=3, request_key="private-quiz")
-    preview = session.preview_upgrade(target, expected_revision=3)
+    while session.view().position.step != "review":
+        revision = session.view().revision
+        session.apply(
+            Advance(), expected_revision=revision, request_key=f"step-{revision}"
+        )
+    revision = session.view().revision
+    session.apply(
+        AnswerQuiz(0, 0), expected_revision=revision, request_key="private-quiz"
+    )
+    preview = session.preview_upgrade(target, expected_revision=revision)
     before = tree(workspace)
     with pytest.raises(CourseError) as error:
         session.apply(
             AcceptUpgrade(preview.base, preview.target),
-            expected_revision=3,
+            expected_revision=revision,
             request_key="private-quiz",
         )
     assert error.value.code == "invalid_admission"

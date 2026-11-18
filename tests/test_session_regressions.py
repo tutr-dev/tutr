@@ -297,6 +297,9 @@ def test_quiz_explains_each_answer_only_to_tutor_and_offers_revisit(
 ):
     workspace, host, journey = setup
     make_build(journey)
+    journey.do(Advance())
+    journey.do(Advance())
+    journey.step("make", "review")
     for audience in ("learner", "tutor"):
         initial = journey.session.view(audience=audience)
         assert "quiz-1" not in initial.content

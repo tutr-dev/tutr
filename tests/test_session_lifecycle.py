@@ -531,6 +531,9 @@ def test_quiz_is_sequential_wrong_answer_does_not_block_or_earn_credit(setup):
     journey.do(Skip())
     journey.do(Advance())
     journey.do(Advance())
+    journey.do(Advance())
+    journey.do(Advance())
+    journey.step("make", "review")
     before = journey.session.view()
     assert "Where does a tool belong?" in before.content["quiz-0"]
     assert "quiz-1" not in before.content
@@ -545,8 +548,6 @@ def test_quiz_is_sequential_wrong_answer_does_not_block_or_earn_credit(setup):
     assert right.feedback["correct"] is True
     assert objectives(right) == ()
     assert right.progress.passed == ()
-    journey.do(Advance())
-    journey.step("make", "check")
     assert WHY not in json.dumps(events(workspace))
     for event in events(workspace):
         assert "answer" not in event

@@ -54,6 +54,12 @@ Rerun `tutr start` with the same key and a corrected project to finish.
 
 A verb missing a value it needs, or given one it does not use, is invalid input.
 
+At the goal step, state the authored goal as written and wait until the learner is ready.
+Teach the build before offering the quiz.
+`answer-quiz` and `quiz-N` content are available only at review.
+An answer at any other step refuses with `invalid_action` and changes no state.
+Quiz answers never earn objectives or pass a lesson.
+
 For `explain-back`, `FILE` holds the learner's own answer.
 Tutr reads it to pass to the session and keeps it in no record.
 `--met` and `--of` are the rubric criteria the agent judged met, and the criteria in all.
@@ -122,7 +128,8 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
 
 `content` is for the agent, never for the learner as it stands.
-Adapt it in your own words.
+State `Goal` as written, then wait for the learner's reply.
+Adapt the other teaching content in your own words.
 Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint` and `quiz-why`, as the step allows.
 Standard error may be shown to the learner, so it never repeats `content`.
 

@@ -84,7 +84,8 @@ VALUE_OPTIONS = (
 )
 
 STEP_ADVICE = {
-    "goal": f"Teach the goal, then advance once the learner says they are ready; "
+    "goal": f"State the goal as written, then wait for the learner to say they are "
+    f"ready before advancing; "
     f"{LEARNER_REPLY}.",
     "build": f"Guide the learner through the build, then advance when they have "
     f"finished; {LEARNER_REPLY}.",
