@@ -94,7 +94,7 @@ A passed lesson can still have uncredited objectives when its calls are missing 
 Optional check failures do not block lesson passing, but cannot satisfy an objective depending on that check.
 Skipped work never becomes passed work.
 
-Private submissions are single use and stay out of events, projections and admission files.
+Private evidence submissions are single use and stay out of events, projections and admission files.
 Use a new request key for a new private attempt.
 Never put a reply, its hash or other private content into a request key.
 A committed non-private retry returns its original outcome without repeating host work or project preparation.
@@ -113,9 +113,19 @@ Retrying committed help recovers that outcome without advancing the help ladder.
 The selected authored hint is available only in the trusted tutor view for adaptation.
 
 After answering a quiz, `SessionView.quiz` reports correctness and whether to offer a revisit.
+After two wrong answers in the same lesson, it offers a revisit of the teaching.
 The trusted tutor view also receives the answered question's explanation.
 The learner view excludes that raw tutor explanation and future answer keys.
-Quiz feedback stays ephemeral and creates no objective credit.
+The next question survives reopening a session or running another CLI command.
+Repeating the same request key and option replays the original feedback without advancing or counting another wrong answer.
+Changing the question, option or action under that key refuses with `request_conflict`.
+Quiz state is local delivery state in `.agents/records/COURSE/quiz.json`, beside the learning record.
+It retains question and option indices, bounded feedback and request bindings by snapshot, generation and lesson.
+It stores no authored explanation or free-text submission.
+It never enters the evidence journal, objective settlement or portable progress.
+Updates share the course writer lock and atomically replace the sidecar.
+After an interrupted write, retry the original key; it either accepts once or replays the accepted answer.
+Malformed state refuses with `recovery_required` and leaves learning evidence unchanged.
 
 ## Keep audiences separate
 
@@ -140,7 +150,7 @@ A historical retry cannot release controls for a concurrent active assessment.
 The host asks open questions and judges only the pinned rubric; core cannot independently verify semantic judgement.
 A judge error creates no new grade or revision, and preserves any previously committed grade as historical evidence.
 Hints and quizzes create no objective credit.
-Quiz answers and cursor state are ephemeral; reopening can restart the quiz without changing recorded progress.
+Quiz delivery position survives reopening without changing recorded progress.
 
 Errors use `CourseError.code` and stable findings.
 Examples include `stale_revision`, `request_conflict`, `invalid_action`, `invalid_admission`, `unsupported_capability` and `invalid_context`.

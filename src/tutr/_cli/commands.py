@@ -450,9 +450,10 @@ def replays(
         expected_revision=before if revision is None else revision,
         request_key=sdk_key,
     )
-    # A replay returns the original outcome, never a newer revision. Quiz answers
-    # write nothing, and repeating one is a fresh answer, never a replay.
-    return after.revision <= before and not isinstance(action, AnswerQuiz)
+    if isinstance(action, AnswerQuiz):
+        return after.feedback.get("replayed") is True
+    # Evidence actions advance the journal; quizzes use separate delivery state.
+    return after.revision <= before
 
 
 def enter_lesson(
@@ -570,7 +571,9 @@ def outcome(
     if verb == "hint" and view.help is not None:
         return f"Gave help level {view.help.level} ({view.help.kind})."
     if verb == "answer-quiz" and view.quiz is not None:
-        result = "right" if view.quiz.correct else "wrong, so revisit it"
+        result = "right" if view.quiz.correct else "wrong"
+        if view.quiz.revisit:
+            result += ", so revisit it"
         return f"Quiz question {view.quiz.question} was answered {result}."
     if verb == "explain-back":
         lesson = None if view.position is None else view.position.lesson

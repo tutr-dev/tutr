@@ -129,7 +129,7 @@ print(json.dumps({{'generation': accepted.generation, 'revision': accepted.revis
     assert json.loads(result.stdout) == {"generation": 2, "revision": 2}
 
 
-def test_upgrade_cannot_reuse_a_consumed_ephemeral_quiz_key(tmp_path):
+def test_upgrade_cannot_reuse_a_durable_quiz_key_after_reopening(tmp_path):
     from test_upgrade import Host, course_source
 
     from tutr.course import install_course
@@ -164,6 +164,7 @@ def test_upgrade_cannot_reuse_a_consumed_ephemeral_quiz_key(tmp_path):
     session.apply(
         AnswerQuiz(0, 0), expected_revision=revision, request_key="private-quiz"
     )
+    session = Session.open(workspace, "minimal", host.services())
     preview = session.preview_upgrade(target, expected_revision=revision)
     before = tree(workspace)
     with pytest.raises(CourseError) as error:
@@ -172,6 +173,6 @@ def test_upgrade_cannot_reuse_a_consumed_ephemeral_quiz_key(tmp_path):
             expected_revision=revision,
             request_key="private-quiz",
         )
-    assert error.value.code == "invalid_admission"
+    assert error.value.code == "request_conflict"
     assert tree(workspace) == before
     assert not any(request.gate == "upgrade" for request in host.gates)

@@ -111,7 +111,7 @@ def render(
             for call in lesson.calls:
                 content["call-" + call.id] = call.ask
         if position.step == "review" and quiz_index < len(lesson.quiz):
-            # Question selection is ephemeral; keys never enter a view.
+            # Delivery state selects the question; answer keys never enter a view.
             question = lesson.quiz[quiz_index]
             content[f"quiz-{quiz_index}"] = (
                 question.question + "\n" + "\n".join(question.options)

@@ -11,6 +11,7 @@ import secrets
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -33,6 +34,7 @@ from tutr._storage.events import LESSON_KINDS, pending_event, valid, writer_inpu
 from tutr._storage.journal import Journal, append_bytes, preserve_tail, read_journal
 from tutr._storage.models import Admission, Operation, StoredView, refuse
 from tutr._storage.portable import progress_files, progress_repair
+from tutr._storage.quiz import QuizAttempt, context, read_attempts, write_attempts
 from tutr._storage.replay import Replay, project_matches
 from tutr._storage.upgrade_inputs import (
     CapturedUpgrade,
@@ -89,6 +91,7 @@ class CourseStore:
                     "control.json",
                     "admissions.json",
                     "record.orphaned.json",
+                    "quiz.json",
                 ):
                     safe_path(
                         self.root, str((self.directory / name).relative_to(self.root))
@@ -208,12 +211,14 @@ class CourseStore:
                 )
             self._check_reservation(admissions, request_key)
 
-    @staticmethod
     def _check_reservation(
+        self,
         admissions: Mapping[str, Any],
         request_key: str,
         admission: Admission | None = None,
     ) -> None:
+        if any(item.key == request_key for item in self._quiz_attempts()):
+            refuse("request_conflict", "The request key already names a quiz answer.")
         for occurrence, binding in admissions.items():
             if not isinstance(binding, dict):
                 refuse("recovery_required", "Admission authority is malformed.")
@@ -225,6 +230,171 @@ class CourseStore:
                     "invalid_admission",
                     "This key is reserved for an admitted operation; inspect state.",
                 )
+
+    def _quiz_attempts(self) -> list[QuizAttempt]:
+        return read_attempts(self.directory / "quiz.json")
+
+    def quiz_cursor(self, stored: StoredView) -> int:
+        """Read delivery position without changing the evidence projection."""
+        with self._locked():
+            self._load()
+            return sum(
+                item.context == context(stored) for item in self._quiz_attempts()
+            )
+
+    def answer_quiz(
+        self, question: int, answer: int, *, expected_revision: int, request_key: str
+    ) -> tuple[StoredView, QuizAttempt, bool]:
+        """Atomically accept the next answer, or replay one accepted request."""
+        if type(request_key) is not str or not KEY.fullmatch(request_key):
+            refuse("invalid_action", "Use an opaque bounded request key.")
+        if type(question) is not int or type(answer) is not int:
+            refuse("invalid_action", "Select integer quiz question and option indices.")
+        with self._locked():
+            replay, journal, admissions = self._load()
+            attempts = self._quiz_attempts()
+            prior = next((item for item in attempts if item.key == request_key), None)
+            if prior is not None:
+                if (question, answer) != (prior.question, prior.answer):
+                    refuse("request_conflict", "The key already names another answer.")
+                original = Replay(
+                    self._resolve,
+                    lambda item, generation: self._authority(
+                        item, generation, admissions
+                    ),
+                )
+                if prior.event_count > len(journal.events):
+                    refuse("recovery_required", "Quiz request history is missing.")
+                for event in journal.events[: prior.event_count]:
+                    original.apply(event)
+                stored = self._view(original, journal, revision=prior.revision)
+                if context(stored) != prior.context or (
+                    stored.record["position"]["step"] != "review"
+                ):
+                    refuse("recovery_required", "Quiz request history is inconsistent.")
+                return stored, prior, True
+            if any(
+                item.get("_tutr", {}).get("request_key") == request_key
+                for item in journal.events
+            ):
+                refuse("request_conflict", "The key already names another action.")
+            self._check_reservation(admissions, request_key)
+            if (
+                type(expected_revision) is not int
+                or expected_revision != journal.revision
+            ):
+                refuse("stale_revision", "Read committed state before another action.")
+            stored = self._view(replay, journal)
+            attempt = self._quiz_answer(
+                stored,
+                attempts,
+                question,
+                answer,
+                request_key,
+                event_count=len(journal.events),
+            )
+            write_attempts(
+                self.directory / "quiz.json", [*attempts, attempt], root=self.root
+            )
+            return stored, attempt, False
+
+    @staticmethod
+    def _quiz_answer(
+        stored: StoredView,
+        attempts: list[QuizAttempt],
+        question: int,
+        answer: int,
+        key: str,
+        *,
+        event_count: int,
+    ) -> QuizAttempt:
+        from tutr._engine.views import current_lesson, legal
+
+        course = stored.course
+        if course is None or "AnswerQuiz" not in legal(course, stored.record):
+            refuse("invalid_action", "The action is not legal at this position.")
+        lesson = current_lesson(course, stored.record)
+        assert lesson is not None
+        if type(question) is not int or not 0 <= question < len(lesson.quiz):
+            refuse("invalid_action", "Select a declared quiz question.")
+        previous = [item for item in attempts if item.context == context(stored)]
+        if question != len(previous):
+            refuse("invalid_action", "Answer the current quiz question first.")
+        definition = lesson.quiz[question]
+        if type(answer) is not int or not 0 <= answer < len(definition.options):
+            refuse("invalid_action", "Select a declared quiz option.")
+        correct = answer == definition.answer
+        return QuizAttempt(
+            key=key,
+            revision=stored.revision,
+            event_count=event_count,
+            snapshot=course.identity,
+            generation=stored.record["generation"],
+            lesson=lesson.id,
+            question=question,
+            answer=answer,
+            correct=correct,
+            revisit=sum(not item.correct for item in previous) + (not correct) >= 2,
+        )
+
+    def _validate_quiz_history(
+        self,
+        attempts: list[QuizAttempt],
+        prefixes: Mapping[int, StoredView],
+        journal: Journal,
+        admissions: Mapping[str, Any],
+    ) -> None:
+        if not attempts:
+            return
+        reserved = {
+            event["_tutr"].get("request_key")
+            for event in journal.events
+            if event.get("_tutr") is not None
+        }
+        for binding in admissions.values():
+            if not isinstance(binding, dict):
+                refuse("recovery_required", "Admission authority is malformed.")
+            key = cast(dict[str, Any], binding).get("request_key")
+            if isinstance(key, str):
+                reserved.add(key)
+        earlier: list[QuizAttempt] = []
+        for attempt in attempts:
+            prefix = self._quiz_history_prefix(attempt, prefixes, journal)
+            if attempt.key in reserved:
+                refuse("recovery_required", "Quiz request history is inconsistent.")
+            try:
+                expected = self._quiz_answer(
+                    prefix,
+                    earlier,
+                    attempt.question,
+                    attempt.answer,
+                    attempt.key,
+                    event_count=attempt.event_count,
+                )
+            except CourseError as error:
+                if error.code != "invalid_action":
+                    raise
+                refuse("recovery_required", "Quiz question binding is inconsistent.")
+            if attempt != expected:
+                refuse("recovery_required", "Quiz feedback binding is inconsistent.")
+            earlier.append(attempt)
+
+    @staticmethod
+    def _quiz_history_prefix(
+        attempt: QuizAttempt, prefixes: Mapping[int, StoredView], journal: Journal
+    ) -> StoredView:
+        prefix = prefixes.get(attempt.event_count)
+        if prefix is None:
+            refuse("recovery_required", "Quiz request history is missing.")
+        # Invalid complete lines retain revisions without adding accepted events.
+        latest = (
+            max(prefix.revision, journal.event_lines[attempt.event_count] - 1)
+            if attempt.event_count < len(journal.events)
+            else journal.revision
+        )
+        if not prefix.revision <= attempt.revision <= latest:
+            refuse("recovery_required", "Quiz request revision is inconsistent.")
+        return replace(prefix, revision=attempt.revision)
 
     def choose_project(
         self,
@@ -408,8 +578,15 @@ class CourseStore:
             self._resolve,
             lambda event, generation: self._authority(event, generation, admissions),
         )
+        attempts = self._quiz_attempts()
+        wanted = {attempt.event_count for attempt in attempts}
+        prefixes: dict[int, StoredView] = {}
+        if 0 in wanted:
+            prefixes[0] = self._view(replay, journal, revision=0)
         accepted: list[dict[str, Any]] = []
-        for event in journal.events:
+        accepted_lines: list[int] = []
+        prefix_revision = 0
+        for event, event_line in zip(journal.events, journal.event_lines, strict=True):
             context = replay.course.context if replay.course is not None else None
             applicable_start = (
                 event["kind"] == "course-started" and replay.course is None
@@ -448,6 +625,7 @@ class CourseStore:
                     )
                 continue
             accepted.append(event)
+            accepted_lines.append(event_line)
             raw_metadata = event.get("_tutr")
             if raw_metadata is not None and not isinstance(raw_metadata, dict):
                 refuse("recovery_required", "Invalid request metadata.")
@@ -471,7 +649,18 @@ class CourseStore:
                         "Event does not apply to current state.",
                     )
                 )
+            prefix_revision = max(
+                prefix_revision,
+                event_line,
+                metadata["revision"] if metadata is not None else 0,
+            )
+            if len(accepted) in wanted:
+                prefixes[len(accepted)] = self._view(
+                    replay, journal, revision=prefix_revision
+                )
         journal.events = accepted
+        journal.event_lines = accepted_lines
+        self._validate_quiz_history(attempts, prefixes, journal, admissions)
         if control_path.exists():
             control = json_object(control_path)
             if (
@@ -764,14 +953,7 @@ class CourseStore:
             if request_key is not None:
                 if type(request_key) is not str or not KEY.fullmatch(request_key):
                     refuse("invalid_action", "Use an opaque bounded request key.")
-                if any(
-                    binding.get("request_key") == request_key
-                    for binding in admissions.values()
-                ):
-                    refuse(
-                        "invalid_admission",
-                        "This operation key was already admitted; inspect state.",
-                    )
+                self._check_reservation(admissions, request_key)
             if replay.record["profile"] != "host-attested":
                 refuse(
                     "unsupported_capability",
