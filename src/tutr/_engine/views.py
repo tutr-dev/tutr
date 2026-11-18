@@ -107,6 +107,15 @@ def render(
             )
             if section and section in lesson.sections:
                 content[section] = lesson.sections[section]
+            if position.step == "check":
+                for check in lesson.checks:
+                    content["check-" + check.id] = check.verify or ""
+            if position.step == "explain-back" and lesson.rubric is not None:
+                rubric = lesson.rubric
+                content["rubric"] = (
+                    f"pass: {rubric.threshold} of {len(rubric.criteria)}\n\n"
+                    + rubric.body
+                )
         if position.step in {"build", "calls"}:
             for call in lesson.calls:
                 content["call-" + call.id] = call.ask
