@@ -12,4 +12,40 @@ if ! command -v uvx >/dev/null 2>&1; then
     exit 4
 fi
 
-exec uvx --from "${TUTR_FROM:-tutr-dev==0.1.0}" tutr "$@"
+# Store diagnostics privately so ordinary stderr remains byte for byte intact.
+diagnostic=$(/usr/bin/mktemp "${TMPDIR:-/tmp}/tutr-launcher.XXXXXXXX") || {
+    printf '%s\n' "Tutr could not create temporary diagnostics. Check the local temporary folder and retry." >&2
+    exit 4
+}
+trap '/bin/rm -f "$diagnostic"' 0
+
+stop_child() {
+    signal=$1
+    trap - "$signal"
+    # Background jobs may inherit ignored interrupt signals. Terminate and reap
+    # the child, then give this launcher the signal its caller sent.
+    kill -TERM "$child" 2>/dev/null
+    wait "$child" 2>/dev/null
+    /bin/rm -f "$diagnostic"
+    trap - 0
+    kill -s "$signal" "$$"
+}
+trap 'stop_child TERM' TERM
+trap 'stop_child INT' INT
+trap 'stop_child HUP' HUP
+
+# An explicit saved stdin prevents the shell from replacing it with /dev/null
+# for the background job. Stdout remains the CLI's original JSON stream.
+exec 3<&0
+uvx --from "${TUTR_FROM:-tutr-dev==0.1.0}" tutr "$@" <&3 3<&- 2>"$diagnostic" &
+child=$!
+exec 3<&-
+wait "$child"
+status=$?
+
+if [ "$status" -eq 101 ]; then
+    printf '%s\n' "Tutr could not start in this sandbox. Approve this launcher command when the host requests access, then retry." >&2
+    exit 4
+fi
+/bin/cat "$diagnostic" >&2
+exit "$status"
