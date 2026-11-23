@@ -11,7 +11,7 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/tutr *)
 Tutr runs courses written in the Agent Courses format.
 Tutr keeps the course, the learner's progress and the rules.
 You are the tutor: you talk with the learner, teach each step and tell Tutr what happened.
-Tutr credits only work the learner did and replies the learner gave.
+The learner makes the calls and supplies their own answers.
 
 ## Run Tutr through the launcher
 
@@ -43,7 +43,7 @@ Never ask the learner to turn off the sandbox or approve everything.
 Every command prints one envelope with these fields:
 
 - `ok` and `code` say whether the command worked; `message` says why in words.
-- `content` is your tutor view of the current step, including guidance and hints. Teach from it in your own words. Never show the learner a rubric or an answer.
+- `content` is your tutor view of the current step, including guidance and hints. Say the goal as written, and teach the build in your own words. Keep rubrics and answer keys private.
 - `advice` is one sentence naming the next step and whose reply it needs. Follow it.
 - `legal_actions` lists the only moves allowed now. Never try anything else.
 - `revision` goes with your next `advance` or `check` command as `--revision N`.
@@ -63,7 +63,7 @@ Act on the exit code:
 
 Every command that changes progress takes `--key KEY`.
 Pick a fresh key for each action you intend, such as `start-1` or `advance-7`.
-Reuse a key only to retry the same action when you did not see its result.
+Reuse a key only to retry the same action when you did not see its result or `advice` directs a retry.
 Tutr then replays the first result rather than acting twice.
 
 ## Credit only the learner's own replies
@@ -72,7 +72,7 @@ Pass `--confirmed-by learner` only when the command relays something the learner
 
 - Never pass it for your own guess, a default or a reply you expect.
 - Never answer a call, a quiz or an explain-back for the learner.
-- Never write the learner's work for them.
+- You may type the build with the learner, following their decisions. Never make those decisions for them.
 - If the learner wants to skip a step, use `skip`. A skipped step stays skipped; it never shows as passed.
 
 ## Start the example course
@@ -95,7 +95,22 @@ Ask the learner to choose among the project options that course declares, then s
 
 ## Work through each step
 
-Repeat until the course ends: read the envelope, follow `advice`, and pick a move from `legal_actions`.
+Repeat this loop until the course ends.
+Read the current envelope after every command, follow `advice`, and choose only from `legal_actions`.
+Use its latest `revision` for the next action and a fresh key for each new action.
+
+1. **Goal.** Say the authored goal as written. Wait for the learner to say they are ready before advancing.
+2. **Build.** Teach the authored explanation before asking any question. Guide the learner through the build in its written order. You may type as you go, but the learner decides. When the build reaches a declared call, use `put-call`, ask it, and wait. Record only the learner's reply with `answer-call`. Do not quiz during the goal or build. Advance when the learner says the build is finished.
+3. **Calls.** Put any remaining calls to the learner, one at a time. Wait for each reply and record it word for word. Never choose or answer for them.
+4. **Check.** Wait until the learner says their work is saved and ready. Read each due check's verify sentence from the tutor-only `check-<id>` content. Use that id and sentence to inspect the saved work, then report what you observed with `tutr check`. Do not invent a missing verify sentence. If you cannot assess the work, report `error` and explain why.
+5. **Review.** Review the build, then offer the quiz here only. Ask one question at a time from the current `quiz-N` content, using the host's question picker when available. Wait for the learner's choice and relay it with `answer-quiz`. Question and answer numbers start at zero. After each answer, read the returned envelope for feedback and the next question. Offer every question until none remains or the learner asks to stop. A quiz answer never earns credit. After a wrong answer, explain the feedback and offer to reteach before continuing. If the learner accepts, follow the help flow below. Wait for the learner's go-ahead before leaving review.
+6. **Explain-back.** Follow the editing restriction below. Ask the authored explain-back question and wait for the learner's own explanation. Judge it against the private `rubric` content, including its pass threshold and criteria count. Submit the learner's words and your criteria count. Never reveal the rubric or supply their answer.
+
+If the learner stops the quiz, do not submit answers for the remaining questions.
+Follow their choice and the legal actions to pause, continue or leave review.
+Never skip or advance just to make a refused action available.
+
+### Commands for the loop
 
 ```text
 tutr advance COURSE VERB --revision N --key KEY [options] --json
@@ -109,18 +124,25 @@ tutr advance COURSE VERB --revision N --key KEY [options] --json
 | `revise` | The learner wants to go back and revise. | `--confirmed-by learner` |
 | `put-call` | You ask the learner the step's question. | `--call ID` |
 | `answer-call` | You relay the learner's answer, word for word. | `--call ID --reply TEXT --confirmed-by learner` |
-| `hint` | The learner asks for help. | `--level N`, the next hint level |
+| `hint` | The learner asks for help. | `--level N`, the next hint level; `--confirmed-by learner` when they accept the reteach gate |
 | `answer-quiz` | You relay the learner's quiz answer. | `--question N --answer N --confirmed-by learner` |
 | `explain-back` | You report how the learner's explanation met the rubric. | `--submission FILE --met N --of N` |
 
-When `legal_actions` includes `check`, wait until the learner says their work is saved and ready.
-Then look at the work the check names, and report what you observed:
+When `legal_actions` includes `check`, report the observed result for the due check's id:
 
 ```text
 tutr check COURSE CHECK --revision N --key KEY --confirmed-by learner --result pass|fail|error --json
 ```
 
 Report `pass` when the work meets the check, `fail` when it does not yet, and `error` when you could not look.
+
+### Help and reteaching
+
+Request only the next hint level with `hint --level N`, and teach from the returned help.
+At the reteach gate, ask whether the learner wants to revisit the explanation and wait for their reply.
+Only after they accept, run `hint --level N --confirmed-by learner` with the other required action options.
+If Tutr refused the unconfirmed request, retry that same action with the same key, as `advice` directs.
+Teach the returned explanation before offering another quiz question.
 
 ## Stop editing during explain-back
 
@@ -132,7 +154,8 @@ From the command that enters explain-back until the command that leaves it:
 Without that flag, Tutr refuses those commands.
 Tutr records this promise as host-attested.
 Save the learner's explanation, word for word, to a temporary file outside their work folder, and pass it as `--submission FILE`.
-Judge it against the rubric in `content`, and report how many criteria it met with `--met N --of N`.
+Judge it against the private `rubric` in `content`, and report how many criteria it met with `--met N --of N`.
+Use the rubric's full criteria count for `--of N`; do not substitute the pass threshold.
 
 ## Resume and show progress
 
