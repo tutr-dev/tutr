@@ -68,7 +68,7 @@ def legal(course: CourseDefinition, record: Mapping[str, Any]) -> tuple[str, ...
         # Leaving assessment returns to review before any project edits.
     if step in {"build", "calls", "check", "review"}:
         result.append("RequestHint")
-    if lesson.quiz:
+    if step == "review" and lesson.quiz:
         result.append("AnswerQuiz")
     return tuple(result)
 
@@ -110,7 +110,7 @@ def render(
         if position.step in {"build", "calls"}:
             for call in lesson.calls:
                 content["call-" + call.id] = call.ask
-        if quiz_index < len(lesson.quiz):
+        if position.step == "review" and quiz_index < len(lesson.quiz):
             # Question selection is ephemeral; keys never enter a view.
             question = lesson.quiz[quiz_index]
             content[f"quiz-{quiz_index}"] = (
