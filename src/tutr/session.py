@@ -1,7 +1,7 @@
 """Profile-aware teaching through typed actions and durable course storage.
 
 Host reports assume honest attribution. This API cannot authenticate humans or
-provide the optional protected profile. Private submissions are single use.
+provide the optional protected profile. Private evidence submissions are single use.
 """
 
 import secrets
@@ -117,7 +117,7 @@ class Session:
         self._help: HelpResult | None = None
         self._quiz_feedback: QuizFeedback | None = None
         self._quiz_context: tuple[str, int, str] | None = None
-        self._quiz_cursors: dict[tuple[str, int, str], int] = {}
+        self._quiz_replayed = False
         self._upgrades: dict[tuple[UpgradeBase, UpgradeTarget], PreparedUpgrade] = {}
 
     @classmethod
@@ -158,7 +158,11 @@ class Session:
             if position
             else None
         )
-        quiz = self._quiz_feedback if context == self._quiz_context else None
+        quiz = (
+            self._quiz_feedback
+            if context == self._quiz_context or self._quiz_replayed
+            else None
+        )
         ready = self._assessment_ready(stored, strict=audience == "tutor")
         view = render(
             course,
@@ -168,6 +172,8 @@ class Session:
             quiz,
             quiz_index=self._quiz_cursor(stored),
         )
+        if self._quiz_replayed:
+            view = replace(view, feedback={**view.feedback, "replayed": True})
         if not ready:
             return replace(
                 view,
@@ -205,6 +211,12 @@ class Session:
         self._validate_action(action)
         if isinstance(action, AcceptUpgrade):
             return self._accept_upgrade(action, expected_revision, request_key)
+        self._quiz_replayed = False
+        if isinstance(action, AnswerQuiz):
+            self._require_profile()
+            self._help = None
+            result = self._quiz(action, expected_revision, request_key)
+            return self._render(result, "learner")
         stored = self._read()
         retried = self._retry(action, expected_revision, request_key, stored.revision)
         if retried is not None:
@@ -318,7 +330,7 @@ class Session:
             self._help = None
             self._quiz_feedback = None
             self._quiz_context = None
-            self._quiz_cursors.clear()
+            self._quiz_replayed = False
             self._upgrades.clear()
         self._installed = installed
 
@@ -470,17 +482,7 @@ class Session:
         return stored
 
     def _quiz_cursor(self, stored: StoredView) -> int:
-        position = stored.record["position"]
-        if position is None:
-            return 0
-        return self._quiz_cursors.get(
-            (
-                (stored.course or self._installed.course).identity,
-                stored.record["generation"],
-                position["lesson"],
-            ),
-            0,
-        )
+        return self._store.quiz_cursor(stored)
 
     @staticmethod
     def _hint_level(event: dict[str, Any], events: tuple[dict[str, Any], ...]) -> int:
@@ -543,8 +545,6 @@ class Session:
             )
         if isinstance(action, RequestHint):
             return self._give_help(action, lesson, stored, key)
-        if isinstance(action, AnswerQuiz):
-            return self._quiz(action, lesson, stored, key)
         return self._evidence(action, lesson, stored, key)
 
     def _require_profile(self) -> None:
@@ -680,33 +680,31 @@ class Session:
         self._help = help_result(self._installed.course, result, action.level)
         return result
 
-    def _quiz(
-        self, action: AnswerQuiz, lesson: LessonDefinition, stored: StoredView, key: str
-    ) -> StoredView:
-        if type(action.question) is not int or not 0 <= action.question < len(
-            lesson.quiz
+    def _quiz(self, action: AnswerQuiz, revision: int, key: str) -> StoredView:
+        self._read()
+        stored, attempt, replayed = self._store.answer_quiz(
+            action.question, action.answer, expected_revision=revision, request_key=key
+        )
+        course = stored.course or self._installed.course
+        lesson = next(item for item in course.lessons if item.id == attempt.lesson)
+        if attempt.question >= len(lesson.quiz):
+            refuse("recovery_required", "Quiz request names an undeclared question.")
+        question = lesson.quiz[attempt.question]
+        if attempt.answer >= len(question.options) or attempt.correct != (
+            attempt.answer == question.answer
         ):
-            refuse("invalid_action", "Select a declared quiz question.")
-        if action.question != self._quiz_cursor(stored):
-            refuse("invalid_action", "Answer the current quiz question first.")
-        question = lesson.quiz[action.question]
-        if type(action.answer) is not int or not 0 <= action.answer < len(
-            question.options
-        ):
-            refuse("invalid_action", "Select a declared quiz option.")
-        self._ephemeral_keys.add(key)
-        correct = action.answer == question.answer
+            refuse(
+                "recovery_required", "Quiz feedback differs from its pinned question."
+            )
         self._quiz_feedback = QuizFeedback(
-            lesson.id, action.question, correct, not correct, question.why
-        )
-        self._quiz_context = (
-            self._installed.course.identity,
-            stored.record["generation"],
             lesson.id,
+            attempt.question,
+            attempt.correct,
+            attempt.revisit,
+            question.why,
         )
-        self._quiz_cursors[
-            (self._installed.course.identity, stored.record["generation"], lesson.id)
-        ] = action.question + 1
+        self._quiz_context = attempt.context
+        self._quiz_replayed = replayed
         return stored
 
     def _evidence(

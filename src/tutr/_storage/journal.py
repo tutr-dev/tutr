@@ -1,7 +1,7 @@
 """Read and preserve the byte boundaries of the append-only journal."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ class Journal:
     findings: list[Finding]
     unterminated: bool = False
     line_count: int = 0
+    event_lines: list[int] = field(default_factory=list[int])
 
     @property
     def revision(self) -> int:
@@ -74,6 +75,7 @@ def read_journal(path: Path, *, current: bool) -> Journal:
             result.unterminated = not terminated
             if not terminated:
                 result.line_count += 1
+            result.event_lines.append(result.line_count)
         offset += len(line)
     return result
 

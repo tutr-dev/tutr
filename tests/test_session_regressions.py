@@ -308,11 +308,11 @@ def test_quiz_explains_each_answer_only_to_tutor_and_offers_revisit(
     first = journey.do(AnswerQuiz(question=0, answer=first_answer))
     first_correct = first_answer == 1
     assert first.feedback["correct"] is first_correct
-    assert first.feedback["revisit"] is (not first_correct)
+    assert first.feedback["revisit"] is False
     assert first.quiz.lesson == "make"
     assert first.quiz.question == 0
     assert first.quiz.correct is first_correct
-    assert first.quiz.revisit is (not first_correct)
+    assert first.quiz.revisit is False
     assert first.quiz.explanation is None
     assert "quiz-1" in first.content
     tutor = journey.session.view(audience="tutor")
@@ -323,10 +323,10 @@ def test_quiz_explains_each_answer_only_to_tutor_and_offers_revisit(
     final = journey.do(AnswerQuiz(question=1, answer=final_answer))
     final_correct = final_answer == 0
     assert final.feedback["correct"] is final_correct
-    assert final.feedback["revisit"] is (not final_correct)
+    assert final.feedback["revisit"] is (not first_correct and not final_correct)
     assert final.quiz.question == 1
     assert final.quiz.correct is final_correct
-    assert final.quiz.revisit is (not final_correct)
+    assert final.quiz.revisit is (not first_correct and not final_correct)
     assert final.quiz.explanation is None
     assert "quiz-0" not in final.content
     assert "quiz-1" not in final.content

@@ -57,7 +57,10 @@ A verb missing a value it needs, or given one it does not use, is invalid input.
 At the goal step, state the authored goal as written and wait until the learner is ready.
 Teach the build before offering the quiz.
 `answer-quiz` and `quiz-N` content are available only at review.
-An answer at any other step refuses with `invalid_action` and changes no state.
+Each command accepts the next unanswered question, counted from 0.
+Quiz position survives `resume` and separate CLI commands.
+Two wrong answers within a lesson offer a revisit of its teaching.
+A new answer at any other step refuses with `invalid_action` and changes no state.
 Quiz answers never earn objectives or pass a lesson.
 
 For `explain-back`, `FILE` holds the learner's own answer.
@@ -83,7 +86,9 @@ A key is a fresh string that the agent picks for each intended action.
 It uses 1 to 100 letters, digits, hyphens or underscores.
 Reuse a key only to retry the same action.
 A retry applies nothing new, and the envelope carries a `replayed` warning.
-Quiz answers write nothing, so repeating one is a fresh answer, never a replay.
+Quiz answers retain local delivery state beside the learning record.
+Retrying the same question and option under its original key replays its original feedback without advancing.
+That state never enters learning evidence or portable progress.
 Reusing a key for a different action refuses with `request_conflict`.
 
 `--revision` is the revision from the envelope the agent acted on.
