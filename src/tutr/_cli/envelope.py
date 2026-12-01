@@ -68,6 +68,7 @@ class Envelope:
     legal_actions: tuple[str, ...] = ()
     progress: Mapping[str, Any] | None = None
     warnings: tuple[Notice, ...] = ()
+    created: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -82,7 +83,7 @@ class Envelope:
         return EXIT_RUNTIME if self.code in RUNTIME_CODES else EXIT_REFUSED
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        value: dict[str, Any] = {
             "tutr": VERSION,
             "ok": self.ok,
             "code": self.code,
@@ -99,6 +100,9 @@ class Envelope:
             ],
             "advice": self.advice,
         }
+        if self.created:
+            value["created"] = list(self.created)
+        return value
 
 
 def notices(findings: Sequence[Finding]) -> tuple[Notice, ...]:
@@ -188,7 +192,8 @@ def emit(
             else f"tutr: {envelope.code}: {envelope.message}"
         )
         cautions = "".join(f"{item.message}\n" for item in envelope.warnings)
-        human = f"{lead}\n{cautions}{envelope.advice}\n"
+        created = "".join(f"Created {path}\n" for path in envelope.created)
+        human = f"{lead}\n{created}{cautions}{envelope.advice}\n"
     err.write(human)
     if as_json:
         out.write(json.dumps(envelope.to_json()) + "\n")

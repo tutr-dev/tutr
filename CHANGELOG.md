@@ -17,6 +17,7 @@ The Tutr plugin runs it with `uvx --from tutr-dev==0.1.0`, so learners never ins
 - Teaching sessions with permission-backed command checks, bounded observations and controlled explain-back.
 - Upgrade preview: the learner confirms changed course content before it replaces the installed course.
 - The `tutr` command, which currently provides help and version output.
+- `tutr course init` scaffolds an editable Agent Courses 0.1 course without a learner workspace.
 - The Tutr plugin for Claude Code and Codex, with a launcher pinned to this release.
 - Publication to PyPI through trusted publishing, with signed attestations.
 

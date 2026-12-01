@@ -11,6 +11,7 @@ from typing import Literal, NoReturn
 
 from tutr._cli.envelope import (
     INVALID_ARGUMENTS,
+    OK,
     Envelope,
     Notice,
     emit,
@@ -19,6 +20,7 @@ from tutr._cli.envelope import (
     with_feedback_notice,
 )
 from tutr._cli.host import CliHost, request_key
+from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr.course import CourseError, open_installed_course, prepare_lesson
 from tutr.session import (
     Action,
@@ -266,15 +268,16 @@ def add_check(check: Parser) -> None:
 
 
 def parser() -> Parser:
-    common = Parser(add_help=False)
+    output = Parser(add_help=False)
+    output.add_argument(
+        "--json", action="store_true", help="write one JSON envelope to stdout"
+    )
+    common = Parser(add_help=False, parents=[output])
     common.add_argument(
         "--workspace",
         default=".",
         metavar="DIR",
         help="the learner's workspace (default: the current folder)",
-    )
-    common.add_argument(
-        "--json", action="store_true", help="write one JSON envelope to stdout"
     )
     common.add_argument(
         "--attest-no-edits",
@@ -283,8 +286,18 @@ def parser() -> Parser:
     )
     root = Parser(prog="tutr")
     commands = root.add_subparsers(dest="command", required=True)
-    course = commands.add_parser("course", help="manage installed courses")
-    add = course.add_subparsers(dest="action", required=True).add_parser(
+    course = commands.add_parser("course", help="create or install courses")
+    actions = course.add_subparsers(dest="action", required=True)
+    init = actions.add_parser(
+        "init", parents=[output], help="scaffold a minimal course in a directory"
+    )
+    init.add_argument("directory", metavar="DIR")
+    init.add_argument("--name", help="course ID; must match the directory name")
+    init.add_argument(
+        "--title", help="course heading; defaults from the directory name"
+    )
+    init.set_defaults(standalone_handler=init_course)
+    add = actions.add_parser(
         "add", parents=[common], help="install a course into the workspace"
     )
     add.add_argument("source", metavar="SOURCE")
@@ -355,13 +368,50 @@ def run(arguments: Sequence[str]) -> int:
             err=sys.stderr,
             human=error.text,
         )
-    host = CliHost(
-        confirmed_by=getattr(options, "confirmed_by", None),
-        attest_no_edits=options.attest_no_edits,
+    standalone: Callable[[argparse.Namespace], Envelope] | None = getattr(
+        options, "standalone_handler", None
     )
-    handler: Handler = options.handler
-    envelope = with_feedback_notice(handler(options, host), workspace=options.workspace)
+    if standalone is not None:
+        envelope = standalone(options)
+    else:
+        host = CliHost(
+            confirmed_by=getattr(options, "confirmed_by", None),
+            attest_no_edits=options.attest_no_edits,
+        )
+        handler: Handler = options.handler
+        envelope = with_feedback_notice(
+            handler(options, host), workspace=options.workspace
+        )
     return emit(envelope, as_json=options.json, out=sys.stdout, err=sys.stderr)
+
+
+def init_course(options: argparse.Namespace) -> Envelope:
+    try:
+        directory: str = options.directory
+        if not directory:
+            raise ScaffoldInputError("Supply a course directory.")
+        name, files = scaffold_course(
+            Path(directory), name=options.name, title=options.title
+        )
+    except (ScaffoldInputError, CourseError, OSError) as error:
+        if isinstance(error, CourseError):
+            message = error.findings[0].message
+        elif isinstance(error, ScaffoldInputError):
+            message = str(error)
+        else:
+            message = "The course directory could not be accessed."
+        return Envelope(
+            code=INVALID_ARGUMENTS,
+            message=message,
+            advice=f"Correct the directory or options, then rerun; {NO_REPLY}.",
+        )
+    return Envelope(
+        code=OK,
+        message=f"Scaffolded course {name}.",
+        advice=f"Edit the placeholders to describe your course; {NO_REPLY}.",
+        course=name,
+        created=files,
+    )
 
 
 def add_course(options: argparse.Namespace, host: CliHost) -> Envelope:
