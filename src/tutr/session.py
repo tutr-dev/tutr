@@ -7,6 +7,7 @@ provide the optional protected profile. Private evidence submissions are single 
 import secrets
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import datetime, tzinfo
 from os import PathLike
 from typing import Any, Literal, TypeVar
 
@@ -45,9 +46,11 @@ from tutr._engine.models import (
     SessionView,
     Skip,
     Start,
+    Streak,
 )
+from tutr._engine.steps import steps
 from tutr._engine.upgrades import PreparedUpgrade, prepare_upgrade
-from tutr._engine.views import current_lesson, legal, render, steps, terminal
+from tutr._engine.views import current_lesson, legal, render, terminal
 from tutr._storage import CourseStore
 from tutr._storage.models import Admission, StoredView, refuse
 from tutr._storage.quiz import context
@@ -100,6 +103,7 @@ __all__ = [
     "SessionView",
     "Skip",
     "Start",
+    "Streak",
 ]
 
 Report = TypeVar("Report")
@@ -145,13 +149,33 @@ class Session:
         session._assessment_ready(store.read())
         return session
 
-    def view(self, *, audience: Audience = "learner") -> SessionView:
+    def view(
+        self,
+        *,
+        audience: Audience = "learner",
+        timezone: tzinfo | None = None,
+        now: datetime | None = None,
+    ) -> SessionView:
+        """Read progress in the given timezone, optionally at a fixed clock time."""
         if type(audience) is not str or audience not in {"learner", "tutor"}:
             refuse("invalid_action", "Select a declared audience.")
+        if timezone is not None and not isinstance(timezone, tzinfo):
+            refuse("invalid_action", "Use a timezone object for local streak dates.")
+        if now is not None and (
+            not isinstance(now, datetime) or now.utcoffset() is None
+        ):
+            refuse("invalid_action", "Use a timezone-aware clock time.")
         stored = self._read()
-        return self._render(stored, audience)
+        return self._render(stored, audience, timezone=timezone, now=now)
 
-    def _render(self, stored: StoredView, audience: Audience) -> SessionView:
+    def _render(
+        self,
+        stored: StoredView,
+        audience: Audience,
+        *,
+        timezone: tzinfo | None = None,
+        now: datetime | None = None,
+    ) -> SessionView:
         course = stored.course or self._installed.course
         quiz_index, retry = (0, False)
         if self._in_review(stored):
@@ -170,6 +194,8 @@ class Session:
             quiz,
             quiz_index=quiz_index,
             quiz_retry=retry,
+            timezone=timezone,
+            now=now,
         )
         if self._quiz_replayed:
             view = replace(view, feedback={**view.feedback, "replayed": True})

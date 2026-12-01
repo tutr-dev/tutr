@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Literal, NoReturn
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from tutr._cli.envelope import (
     INVALID_ARGUMENTS,
@@ -173,6 +174,15 @@ def key(value: str) -> str:
             "use 1 to 100 letters, digits, hyphens or underscores"
         )
     return value
+
+
+def timezone(value: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(value)
+    except (ValueError, ZoneInfoNotFoundError) as error:
+        raise argparse.ArgumentTypeError(
+            "use an IANA timezone such as Europe/Paris"
+        ) from error
 
 
 def whole(value: str, *, least: int = 0) -> int:
@@ -361,6 +371,13 @@ def parser() -> Parser:
     for mode, text in readers:
         reader = commands.add_parser(mode, parents=[common], help=text)
         reader.add_argument("course", metavar="COURSE")
+        if mode == "progress":
+            reader.add_argument(
+                "--timezone",
+                metavar="ZONE",
+                type=timezone,
+                help="IANA timezone for streak dates (default: system local time)",
+            )
         reader.set_defaults(handler=partial(show, mode=mode))
     add_advance(
         commands.add_parser(
@@ -625,7 +642,10 @@ def show(
     course: str = options.course
     try:
         session = host.open(course, workspace=options.workspace)
-        view = session.view(audience="learner" if mode == "progress" else "tutor")
+        if mode == "progress":
+            view = session.view(timezone=options.timezone)
+        else:
+            view = session.view(audience="tutor")
     except CourseError as error:
         return refused(error, course=course, host=host)
     progress = view.progress
@@ -661,10 +681,12 @@ def progress_message(course: str, view: SessionView, tally: str) -> str:
         ):
             position = f"is between lessons, after {view.position.lesson}"
     remaining = ", ".join(progress.remaining) or "none"
+    current = progress.streak.current_days
+    days = "day" if current == 1 else "days"
     return (
         f"{course} {position}; {tally}, {len(progress.remaining)} left ({remaining}); "
         f"{len(progress.objectives)} objectives evidenced, "
-        f"{progress.assurance} assurance."
+        f"{progress.assurance} assurance; current streak: {current} {days}."
     )
 
 

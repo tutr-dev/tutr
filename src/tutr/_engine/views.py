@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import datetime, tzinfo
 from typing import Any
 
 from tutr._engine.models import (
@@ -12,8 +13,10 @@ from tutr._engine.models import (
     Progress,
     QuizFeedback,
     SessionView,
+    Streak,
 )
 from tutr._engine.outcomes import check_outcomes, judgement_outcomes
+from tutr._engine.streaks import measure_streak
 from tutr._storage.models import StoredView
 from tutr.course import CourseDefinition, LessonDefinition
 
@@ -30,17 +33,6 @@ def current_lesson(
 
 def terminal(record: Mapping[str, Any], lesson: LessonDefinition) -> bool:
     return record["lessons"].get(lesson.id, {}).get("status") in {"passed", "skipped"}
-
-
-def steps(lesson: LessonDefinition) -> tuple[str, ...]:
-    return (
-        "goal",
-        *("build",) * ("Build" in lesson.sections),
-        *("calls",) * bool(lesson.calls),
-        *("check",) * bool(lesson.checks),
-        "review",
-        *("explain-back",) * ("Explain back" in lesson.sections),
-    )
 
 
 def legal(
@@ -85,6 +77,9 @@ def render(
     quiz: QuizFeedback | None = None,
     quiz_index: int = 0,
     quiz_retry: bool = False,
+    *,
+    timezone: tzinfo | None = None,
+    now: datetime | None = None,
 ) -> SessionView:
     record = stored.record
     lesson = current_lesson(course, record)
@@ -150,7 +145,9 @@ def render(
         position,
         dict(content),
         legal(course, record, quiz_retry=quiz_retry),
-        _progress(course, record),
+        _progress(
+            course, record, measure_streak(stored.activity, timezone=timezone, now=now)
+        ),
         dict(feedback),
         stored.findings,
         checks=check_outcomes(course, record),
@@ -160,7 +157,9 @@ def render(
     )
 
 
-def _progress(course: CourseDefinition, record: Mapping[str, Any]) -> Progress:
+def _progress(
+    course: CourseDefinition, record: Mapping[str, Any], streak: Streak
+) -> Progress:
     passed = tuple(
         item.id
         for item in course.lessons
@@ -184,4 +183,5 @@ def _progress(course: CourseDefinition, record: Mapping[str, Any]) -> Progress:
         complete=not remaining,
         assurance=assurance,
         remaining=remaining,
+        streak=streak,
     )

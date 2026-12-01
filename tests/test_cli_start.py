@@ -252,6 +252,7 @@ def test_unknown_course_and_bad_arguments(cli):
         ("start", "minimal", "--project", "own", "--key", "not a key!"),
         ("next",),
         ("resume", "minimal", "--bogus"),
+        ("progress", "minimal", "--timezone", "No/Such_Zone"),
         ("course",),
         ("course", "add"),
     ]

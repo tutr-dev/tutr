@@ -140,6 +140,9 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
 
     built = cli.ok(*cli.advance("minimal", "advance", "goal-done", *LEARNER))
     assert at(built) == ("intro", "build")
+    report = cli.ok("progress", "minimal", "--timezone", "UTC")
+    assert report["progress"]["streak"] == {"current_days": 1, "longest_days": 1}
+    assert "current streak: 1 day." in report["message"]
     helped = cli.ok(
         *cli.advance("minimal", "hint", "first-hint", "--level", "1", *LEARNER)
     )

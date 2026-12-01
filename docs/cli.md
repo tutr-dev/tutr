@@ -19,7 +19,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
-| `tutr progress COURSE` | Shows the current position, lessons passed, skipped and left, and what you have evidenced. |
+| `tutr progress COURSE [--timezone ZONE]` | Shows the current position, lessons passed, skipped and left, evidence, and the current streak. |
 | `tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner] [values]` | Takes one teaching step, named by `VERB`. |
 | `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
 
@@ -28,6 +28,9 @@ All commands except `course init` and `course validate` also take:
 
 - `--workspace DIR` names the learner's workspace. It defaults to the current folder.
 - `--attest-no-edits` states that project editing is off, for explain-back.
+
+`tutr progress` counts streaks in the machine's local timezone by default.
+Use `--timezone America/New_York` to select an IANA timezone explicitly.
 
 ### Creating a course
 
@@ -176,7 +179,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `position` | `{"lesson": ..., "step": ...}`, or `null` outside a lesson. |
 | `content` | The tutor view of the current step. It is empty when a command shows none. |
 | `legal_actions` | The advance verbs, and `check`, that the current step allows. |
-| `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
+| `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete`, `assurance` and `streak`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
 | `created` | On `course init` success, the files created relative to the course directory. |
 | `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
@@ -191,6 +194,10 @@ Standard error may be shown to the learner, so it never repeats `content`.
 
 `remaining` lists unstarted and in-progress lessons in course order.
 Skipped lessons are not remaining and do not count as passed.
+`streak` contains `current_days` and `longest_days` for the installed course.
+A day counts if the learner advances a teaching step or passes a lesson.
+The current streak ends at the most recent activity and stays current through the
+next calendar day. Starting, skipping, revising and reading do not count.
 
 Which commands fill `content` and `progress`:
 

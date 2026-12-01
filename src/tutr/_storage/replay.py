@@ -2,8 +2,10 @@
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
+from datetime import datetime
 from typing import Any
 
+from tutr._engine.steps import steps
 from tutr._storage.events import LESSON_KINDS
 from tutr._storage.models import initial_record, refuse
 from tutr.course import CourseDefinition, LessonDefinition
@@ -31,6 +33,7 @@ class Replay:
         self.used_receipts: set[str] = set()
         self.used_admissions: set[str] = set()
         self.transition: dict[str, Any] | None = None
+        self.activity: list[datetime] = []
 
     def apply(self, event: dict[str, Any]) -> bool:
         kind = event["kind"]
@@ -116,6 +119,8 @@ class Replay:
             return False
         entry = lessons[name]
         if kind == "step-entered":
+            if self._settles_step(lesson, event["step"]):
+                self.activity.append(datetime.fromisoformat(event["at"]))
             self.record["position"] = {"lesson": name, "step": event["step"]}
         elif kind in {"call-put", "call-decided"}:
             return self._call(event, lesson, repeated_receipt)
@@ -140,11 +145,24 @@ class Replay:
                 return False
             entry.update(status="passed", at=event["at"])
             self._settle(event, lesson, entry)
+            self.activity.append(datetime.fromisoformat(event["at"]))
         elif kind == "lesson-skipped":
             if entry["status"] in {"passed", "skipped"}:
                 return False
             entry.update(status="skipped", at=event["at"])
         return True
+
+    def _settles_step(self, lesson: LessonDefinition, step: str) -> bool:
+        position = self.record["position"]
+        if position is None or position["lesson"] != lesson.id:
+            return False
+        sequence = steps(lesson)
+        previous = position["step"]
+        return (
+            previous in sequence
+            and step in sequence
+            and sequence.index(step) == sequence.index(previous) + 1
+        )
 
     def _call(
         self, event: dict[str, Any], lesson: LessonDefinition, repeated_receipt: bool

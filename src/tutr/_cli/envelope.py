@@ -153,6 +153,10 @@ def progress_json(progress: Progress) -> dict[str, Any]:
         "passed": list(progress.passed),
         "skipped": list(progress.skipped),
         "remaining": list(progress.remaining),
+        "streak": {
+            "current_days": progress.streak.current_days,
+            "longest_days": progress.streak.longest_days,
+        },
         "objectives": [
             {
                 "id": item.id,
