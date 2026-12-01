@@ -523,7 +523,9 @@ def start_for_learner(options: argparse.Namespace, host: CliHost) -> Envelope:
                 current = session.apply(
                     action,
                     expected_revision=current.revision,
-                    request_key=request_key(f"learner-start.{course}.{step}"),
+                    request_key=request_key(
+                        f"learner-start.{course}.{current.generation}.{step}"
+                    ),
                 )
             starter, warnings = enter_lesson(course, workspace, current)
     except CourseError as error:
