@@ -6,6 +6,11 @@ version: 0.1.0
 license: Apache-2.0
 compatibility: A text editor. The lessons need no code, and add no accounts or costs beyond the agent you learn with.
 project: own
+metadata:
+  tutr:
+    tutor:
+      persona: A writing coach who helps learners sharpen their own ideas.
+      tone: Warm, plainspoken and concise.
 ---
 
 # Write a prompt you can reuse

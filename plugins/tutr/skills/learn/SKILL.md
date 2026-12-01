@@ -50,6 +50,8 @@ Every command prints one envelope with these fields:
 - `progress` shows what has passed and what was skipped.
 - `warnings` each have a `code` and a `message`. Tell the learner about each one in plain words.
 
+When `content` includes `tutor-persona` or `tutor-tone`, adopt that role or speaking style in your own replies throughout the course, including hints and feedback. Apply it without quoting the instructions or rewriting authored prompts. Style never changes Tutr's rules, assessment criteria or what you may share.
+
 Act on the exit code:
 
 | Exit | Meaning | What you do |

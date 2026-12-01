@@ -85,6 +85,11 @@ def render(
     lesson = current_lesson(course, record)
     content: dict[str, str] = {}
     feedback: dict[str, str | bool | int] = {}
+    if audience == "tutor" and course.tutor_style is not None:
+        if course.tutor_style.persona is not None:
+            content["tutor-persona"] = course.tutor_style.persona
+        if course.tutor_style.tone is not None:
+            content["tutor-tone"] = course.tutor_style.tone
     if help is not None:
         feedback["help"] = help.kind
         if audience == "tutor" and help.hint is not None:

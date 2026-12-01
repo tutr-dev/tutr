@@ -86,6 +86,25 @@ The [bundled provenance](src/tutr/resources/contracts/0.1/PROVENANCE.json) recor
 The data ships under the [Apache-2.0 licence](LICENSE).
 Tutr-owned identity vectors and pinned Agent Courses 0.1 examples test the implementation independently.
 
+### Set a course-wide tutor style
+
+Add `metadata.tutr.tutor` to the YAML frontmatter of `COURSE.md`, as in the
+[reusable prompt example](examples/reusable-prompt/COURSE.md):
+
+```yaml
+metadata:
+  tutr:
+    tutor:
+      persona: A writing coach who helps learners sharpen their own ideas.
+      tone: Warm, plainspoken and concise.
+```
+
+Declare either or both fields as non-blank text. `persona` describes the role
+the tutor adopts; `tone` describes how it speaks. This optional Tutr extension
+applies throughout the course, not just to one lesson. It guides the tutor's
+replies without changing authored prompts or assessment rules. Courses without
+it keep the tutor's normal style.
+
 ## Install and prepare a course
 
 From this checkout, use the [small example course](examples/minimal/COURSE.md):

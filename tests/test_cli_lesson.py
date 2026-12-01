@@ -8,8 +8,11 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
+from tutr.session import Session
+
 ROOT = Path(__file__).resolve().parents[1]
 MINIMAL = ROOT / "examples" / "minimal"
+REUSABLE_PROMPT = ROOT / "examples" / "reusable-prompt"
 # Its first lesson declares a command check, which the command line cannot run.
 COMMAND_COURSE = ROOT / "tests/fixtures/contracts/0.1/examples/starter-project"
 REPLY = "A weekly plan for my allotment."
@@ -21,7 +24,7 @@ ATTEST = ("--attest-no-edits",)
 def cli(consumers, tmp_path):
     consumer = consumers("wheel", "learner lesson command line mismatch")
     courses = tmp_path / "courses"
-    for source in (MINIMAL, COMMAND_COURSE):
+    for source in (MINIMAL, COMMAND_COURSE, REUSABLE_PROMPT):
         shutil.copytree(source, courses / source.name)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -108,6 +111,27 @@ def at(view):
 
 def warnings(view):
     return {item["code"] for item in view["warnings"]}
+
+
+def test_course_tutor_style_carries_across_lessons_and_resume(cli):
+    course = "reusable-prompt"
+    style = {
+        "tutor-persona": "A writing coach who helps learners sharpen their own ideas.",
+        "tutor-tone": "Warm, plainspoken and concise.",
+    }
+    started = cli.begin(course, "--project", "own")
+    assert at(started) == ("choose", "goal")
+    assert {key: started["content"][key] for key in style} == style
+
+    cli.ok(*cli.advance(course, "skip", "skip-choose", *LEARNER))
+    entered = cli.ok(*cli.advance(course, "advance", "enter-write"))
+    assert at(entered) == ("write", "goal")
+    assert {key: entered["content"][key] for key in style} == style
+    assert cli.ok("resume", course)["content"] == entered["content"]
+
+    learner = Session.open(cli.workspace, course).view()
+    assert learner.content == {"Goal": entered["content"]["Goal"]}
+    assert cli.ok("progress", course)["content"] == {}
 
 
 def test_minimal_course_completes_through_cli(cli, tmp_path):

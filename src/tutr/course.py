@@ -25,6 +25,7 @@ __all__ = [
     "ObjectiveDefinition",
     "QuizQuestion",
     "RubricDefinition",
+    "TutorStyle",
     "open_course",
     "InstalledCourse",
     "PreparedProject",
@@ -147,6 +148,14 @@ class FeedbackDefinition:
 
 
 @dataclass(frozen=True)
+class TutorStyle:
+    """Course-wide guidance for how a trusted tutor addresses the learner."""
+
+    persona: str | None = field(default=None, repr=False)
+    tone: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
 class PhaseDefinition:
     """A teaching-order group named by a heading in the course lesson list."""
 
@@ -180,6 +189,7 @@ class CourseDefinition:
     warnings: tuple[Finding, ...]
     context: ContractContext = field(default=HOST_ATTESTED_01, kw_only=True)
     phases: tuple[PhaseDefinition, ...] = field(default=(), kw_only=True)
+    tutor_style: TutorStyle | None = field(default=None, kw_only=True, repr=False)
 
 
 def open_course(
