@@ -20,6 +20,7 @@ from tutr._cli.envelope import (
     with_feedback_notice,
 )
 from tutr._cli.host import CliHost, request_key
+from tutr._course.reader import is_remote_source
 from tutr.course import (
     HOST_ATTESTED_01,
     CourseError,
@@ -178,6 +179,12 @@ def whole(value: str, *, least: int = 0) -> int:
     return int(value)
 
 
+def nonempty_path(value: str) -> str:
+    if not value:
+        raise argparse.ArgumentTypeError("supply a non-empty course path")
+    return value
+
+
 def submission(path: str) -> str:
     """Read the learner's explain-back answer, which never enters any record."""
     try:
@@ -298,7 +305,7 @@ def parser() -> Parser:
         parents=[output],
         help="validate a local course without installing it",
     )
-    validate.add_argument("path", type=Path, metavar="PATH")
+    validate.add_argument("path", type=nonempty_path, metavar="PATH")
     validate.add_argument(
         "--strict", action="store_true", help="treat warnings as validation failures"
     )
@@ -393,8 +400,10 @@ def run(arguments: Sequence[str]) -> int:
 
 def validate_course(options: argparse.Namespace) -> Envelope:
     fix_advice = f"Fix the reported findings, then rerun; {NO_REPLY}."
+    path: str = options.path
+    source = path if is_remote_source(path) else Path(path)
     try:
-        course = open_course(options.path, context=HOST_ATTESTED_01)
+        course = open_course(source, context=HOST_ATTESTED_01)
     except CourseError as error:
         return Envelope(
             code=error.code,

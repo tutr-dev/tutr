@@ -114,7 +114,8 @@ def test_validate_warning(tmp_path, capsys, strict):
 
 
 @pytest.mark.parametrize(
-    "source", ["gh:owner/course", "git+https://example.org/course"]
+    "source",
+    ["gh:owner/course", "git+https://example.org/course", "ssh://example.org/course"],
 )
 def test_validate_refuses_remote_source(capsys, source):
     assert main(["course", "validate", source, "--json"]) == 2
@@ -129,6 +130,19 @@ def test_validate_refuses_remote_source(capsys, source):
             "Remote resolution is not available.",
         }
     ]
+
+
+def test_validate_refuses_empty_path_even_in_a_course(monkeypatch, capsys):
+    monkeypatch.chdir(MINIMAL)
+    assert main(["course", "validate", "", "--json"]) == 2
+    value, human = read_envelope(capsys)
+
+    assert (value["ok"], value["code"], value["message"]) == (
+        False,
+        "invalid_arguments",
+        "argument PATH: supply a non-empty course path",
+    )
+    assert human.startswith("usage: tutr course validate ")
 
 
 def test_validate_human_output(capsys):
