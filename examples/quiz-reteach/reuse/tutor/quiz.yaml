@@ -1,0 +1,3 @@
+- answer: 1
+  why: The job stays the same, but the note being summarized changes.
+  reteach: Imagine using the prompt with two different notes. Which words tell it the job both times?

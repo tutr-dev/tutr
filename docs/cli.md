@@ -57,11 +57,17 @@ A verb missing a value it needs, or given one it does not use, is invalid input.
 At the goal step, state the authored goal as written and wait until the learner is ready.
 Teach the build before offering the quiz.
 `answer-quiz` and `quiz-N` content are available only at review.
-Each command accepts the next unanswered question, counted from 0.
-Quiz position survives `resume` and separate CLI commands.
-Two wrong answers within a lesson offer a revisit of its teaching.
+Each command accepts the current question, counted from 0.
+A wrong answer keeps the same question current and blocks leaving review until the learner answers it correctly.
+Reteach using the returned lesson content and any `quiz-reteach` guidance, then ask the same question again.
+Use a fresh `--key` for each new learner answer; reuse an existing key only to replay that submission.
+The pending reteach and question survive `resume` and separate CLI commands.
 A new answer at any other step refuses with `invalid_action` and changes no state.
 Quiz answers never earn objectives or pass a lesson.
+
+Course authors can add an optional non-empty `reteach` string alongside the required `answer` and `why` in each `tutor/quiz.yaml` entry.
+Write it to help the learner reason through the question, without giving away the correct option.
+See the [quiz reteaching example](../examples/quiz-reteach/COURSE.md): choose option `0` for question `0`, reteach, then retry with option `1`.
 
 For `explain-back`, `FILE` holds the learner's own answer.
 Tutr reads it to pass to the session and keeps it in no record.
@@ -135,7 +141,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 `content` is for the agent, never for the learner as it stands.
 State `Goal` as written, then wait for the learner's reply.
 Adapt the other teaching content in your own words.
-Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint` and `quiz-why`, as the step allows.
+Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint`, `quiz-reteach` and `quiz-why`, as the step allows.
 Standard error may be shown to the learner, so it never repeats `content`.
 
 Which commands fill `content` and `progress`:

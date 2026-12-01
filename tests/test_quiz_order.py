@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tutr.course import HOST_ATTESTED_01, CourseError, install_course
+from tutr.course import HOST_ATTESTED_01, CourseError, install_course, open_course
 from tutr.host import AssessmentModeReport, GateReport, HostServices
 from tutr.session import Advance, AnswerQuiz, ChooseProject, Session, Start
 
@@ -28,6 +28,15 @@ def quiz_course(tmp_path):
         f"- answer: 0\n  why: {json.dumps(WHY)}\n"
     )
     return source
+
+
+@pytest.mark.parametrize("reteach", ["null", "false", '""', '"   "'])
+def test_quiz_rejects_invalid_reteaching_when_present(quiz_course, reteach):
+    key = quiz_course / "finish/tutor/quiz.yaml"
+    key.write_text(key.read_text() + f"  reteach: {reteach}\n")
+    with pytest.raises(CourseError) as refused:
+        open_course(quiz_course)
+    assert refused.value.findings[0].code == "req-quiz"
 
 
 class Host:

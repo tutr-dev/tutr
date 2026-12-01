@@ -34,7 +34,13 @@ from tutr._storage.events import LESSON_KINDS, pending_event, valid, writer_inpu
 from tutr._storage.journal import Journal, append_bytes, preserve_tail, read_journal
 from tutr._storage.models import Admission, Operation, StoredView, refuse
 from tutr._storage.portable import progress_files, progress_repair
-from tutr._storage.quiz import QuizAttempt, context, read_attempts, write_attempts
+from tutr._storage.quiz import (
+    QuizAttempt,
+    context,
+    delivery,
+    read_attempts,
+    write_attempts,
+)
 from tutr._storage.replay import Replay, project_matches
 from tutr._storage.upgrade_inputs import (
     CapturedUpgrade,
@@ -234,13 +240,11 @@ class CourseStore:
     def _quiz_attempts(self) -> list[QuizAttempt]:
         return read_attempts(self.directory / "quiz.json")
 
-    def quiz_cursor(self, stored: StoredView) -> int:
+    def quiz_delivery(self, stored: StoredView) -> tuple[int, bool]:
         """Read delivery position without changing the evidence projection."""
         with self._locked():
             self._load()
-            return sum(
-                item.context == context(stored) for item in self._quiz_attempts()
-            )
+            return delivery(self._quiz_attempts(), stored)
 
     def answer_quiz(
         self, question: int, answer: int, *, expected_revision: int, request_key: str
@@ -307,6 +311,7 @@ class CourseStore:
         key: str,
         *,
         event_count: int,
+        legacy: bool = False,
     ) -> QuizAttempt:
         from tutr._engine.views import current_lesson, legal
 
@@ -318,12 +323,17 @@ class CourseStore:
         if type(question) is not int or not 0 <= question < len(lesson.quiz):
             refuse("invalid_action", "Select a declared quiz question.")
         previous = [item for item in attempts if item.context == context(stored)]
-        if question != len(previous):
+        if question != sum(item.advances for item in previous):
             refuse("invalid_action", "Answer the current quiz question first.")
         definition = lesson.quiz[question]
         if type(answer) is not int or not 0 <= answer < len(definition.options):
             refuse("invalid_action", "Select a declared quiz option.")
         correct = answer == definition.answer
+        revisit = (
+            sum(not item.correct for item in previous) + (not correct) >= 2
+            if legacy
+            else not correct
+        )
         return QuizAttempt(
             key=key,
             revision=stored.revision,
@@ -334,7 +344,8 @@ class CourseStore:
             question=question,
             answer=answer,
             correct=correct,
-            revisit=sum(not item.correct for item in previous) + (not correct) >= 2,
+            revisit=revisit,
+            legacy=legacy,
         )
 
     def _validate_quiz_history(
@@ -370,6 +381,7 @@ class CourseStore:
                     attempt.answer,
                     attempt.key,
                     event_count=attempt.event_count,
+                    legacy=attempt.legacy,
                 )
             except CourseError as error:
                 if error.code != "invalid_action":
@@ -872,6 +884,18 @@ class CourseStore:
         self._check_reservation(admissions, request_key, admission)
         if type(expected_revision) is not int or expected_revision != journal.revision:
             refuse("stale_revision", "Read committed state before another mutation.")
+        position = replay.record["position"]
+        if (
+            position is not None
+            and position["step"] == "review"
+            and data["kind"] in {"step-entered", "lesson-completed", "lesson-skipped"}
+        ):
+            _, retry = delivery(self._quiz_attempts(), self._view(replay, journal))
+            if retry:
+                refuse(
+                    "invalid_action",
+                    "Answer the quiz question correctly before leaving review.",
+                )
         current = True
         event, payload = pending_event(
             data, journal.revision + 1, request_key, current=current

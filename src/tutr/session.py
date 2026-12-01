@@ -50,6 +50,7 @@ from tutr._engine.upgrades import PreparedUpgrade, prepare_upgrade
 from tutr._engine.views import current_lesson, legal, render, steps, terminal
 from tutr._storage import CourseStore
 from tutr._storage.models import Admission, StoredView, refuse
+from tutr._storage.quiz import context
 from tutr._storage.upgrade_inputs import record_base
 from tutr.course import (
     CheckDefinition,
@@ -152,15 +153,12 @@ class Session:
 
     def _render(self, stored: StoredView, audience: Audience) -> SessionView:
         course = stored.course or self._installed.course
-        position = stored.record["position"]
-        context = (
-            (course.identity, stored.record["generation"], position["lesson"])
-            if position
-            else None
-        )
+        quiz_index, retry = (0, False)
+        if self._in_review(stored):
+            quiz_index, retry = self._store.quiz_delivery(stored)
         quiz = (
             self._quiz_feedback
-            if context == self._quiz_context or self._quiz_replayed
+            if context(stored) == self._quiz_context or self._quiz_replayed
             else None
         )
         ready = self._assessment_ready(stored, strict=audience == "tutor")
@@ -170,7 +168,8 @@ class Session:
             audience,
             self._help,
             quiz,
-            quiz_index=self._quiz_cursor(stored),
+            quiz_index=quiz_index,
+            quiz_retry=retry,
         )
         if self._quiz_replayed:
             view = replace(view, feedback={**view.feedback, "replayed": True})
@@ -233,6 +232,13 @@ class Session:
         self._store.check_request(request_key, expected_revision=stored.revision)
         if type(action).__name__ not in legal(self._installed.course, stored.record):
             refuse("invalid_action", "The action is not legal at this position.")
+        if isinstance(action, (Advance, Revise, Skip)) and self._in_review(stored):
+            _, retry = self._store.quiz_delivery(stored)
+            if retry:
+                refuse(
+                    "invalid_action",
+                    "Answer the quiz question correctly before leaving review.",
+                )
         self._help = None
         self._quiz_feedback = None
         result = self._apply(action, stored, request_key)
@@ -481,8 +487,10 @@ class Session:
             )
         return stored
 
-    def _quiz_cursor(self, stored: StoredView) -> int:
-        return self._store.quiz_cursor(stored)
+    @staticmethod
+    def _in_review(stored: StoredView) -> bool:
+        position = stored.record["position"]
+        return position is not None and position["step"] == "review"
 
     @staticmethod
     def _hint_level(event: dict[str, Any], events: tuple[dict[str, Any], ...]) -> int:
