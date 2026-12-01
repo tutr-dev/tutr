@@ -391,7 +391,10 @@ def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, c
     assert "Resuming starter-extension" in resumed.err
 
 
-def test_cli_start_prepares_a_required_starter(source, workspace, monkeypatch, capsys):
+@pytest.mark.parametrize("occupied", [False, True])
+def test_cli_start_prepares_a_required_starter(
+    occupied, source, workspace, monkeypatch, capsys
+):
     course_file = source / "COURSE.md"
     course_file.write_text(
         course_file.read_text().replace(
@@ -400,12 +403,39 @@ def test_cli_start_prepares_a_required_starter(source, workspace, monkeypatch, c
     )
     install_course(source, workspace=workspace)
     monkeypatch.chdir(workspace)
-    assert main(["start", "starter-extension", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["position"] == {
+    default = workspace / "starter-extension-project"
+    command = ["start", "starter-extension", "--json"]
+    if occupied:
+        default.mkdir()
+        work = default / "agent.py"
+        work.write_text("keep my work")
+        assert main(command) == 3
+        refused = json.loads(capsys.readouterr().out)
+        assert refused["code"] == "copy_conflict"
+        assert "--destination" in refused["advice"]
+        command += [
+            "--project",
+            "./assets/starter",
+            "--destination",
+            "alternate-project",
+            "--confirmed-by",
+            "learner",
+            "--key",
+            "retry-start",
+        ]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["position"] == {
         "lesson": "intro",
         "step": "goal",
     }
-    assert (workspace / "starter-extension-project/agent.py").is_file()
+    if occupied:
+        assert work.read_text() == "keep my work"
+        assert (workspace / "alternate-project/agent.py").is_file()
+        assert main(command) == 0
+        assert json.loads(capsys.readouterr().out)["revision"] == first["revision"]
+    else:
+        assert (default / "agent.py").is_file()
 
 
 def test_git_course_records_one_commit_and_reuses_snapshot(git_remote, workspace):

@@ -68,6 +68,8 @@ Run the short form yourself: the command is your consent to start.
 It uses the workspace as your own project when the course allows it.
 If the course requires one specific starter, Tutr copies it into
 `COURSE-project` without overwriting files.
+If that destination is occupied, use the explicit form with a different
+`--destination` to finish starting.
 If there are multiple starter choices and no own-project option, use the explicit
 form below. On later runs, the short form shows your saved position without
 advancing it.

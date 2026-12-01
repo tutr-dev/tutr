@@ -448,6 +448,7 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
     )
     try:
         session = host.open(course, workspace=options.workspace)
+        started = session.view().generation == 1
     except CourseError as error:
         return refused(error, course=course)
     replayed: list[str] = []
@@ -456,6 +457,9 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
             if replays(session, action, request_key(f"{options.key}.{step}")):
                 replayed.append(step)
         except CourseError as error:
+            if step == "start" and started and error.code == "invalid_action":
+                # Start was already committed, but not under this explicit key.
+                continue
             project = step == "project" and error.code in PROJECT_CODES
             return refused(
                 error, course=course, advice=PROJECT_ADVICE if project else None
@@ -529,7 +533,13 @@ def start_for_learner(options: argparse.Namespace, host: CliHost) -> Envelope:
                 )
             starter, warnings = enter_lesson(course, workspace, current)
     except CourseError as error:
-        return refused(error, course=course, host=host)
+        retry = (
+            "Retry with --project, a different --destination, --key and "
+            "--confirmed-by learner."
+            if error.code in {"copy_conflict", "invalid_destination"}
+            else None
+        )
+        return refused(error, course=course, advice=retry, host=host)
     status = "Resuming" if resumed else "Started"
     goal = "".join(
         c for c in current.content.get("Goal", "") if c.isprintable() or c in "\n\t"
