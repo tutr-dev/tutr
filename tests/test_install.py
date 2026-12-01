@@ -349,6 +349,65 @@ def test_cli_list_reports_installed_pins_offline(git_remote, workspace, capsys):
     assert "git+" + url in output.err
 
 
+def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, capsys):
+    remote, _, _ = git_remote
+    monkeypatch.chdir(workspace)
+    url = "https://example.invalid/courses.git#starter-extension"
+    assert main(["install", url]) == 0
+    capsys.readouterr()
+    shutil.rmtree(remote)
+
+    course = "starter-extension"
+    assert main(["start", course]) == 0
+    first = capsys.readouterr()
+    assert first.out == ""
+    assert "lesson intro, step goal" in first.err
+    assert "You can say what an agent tool is." in first.err
+
+    assert (
+        main(
+            [
+                "advance",
+                course,
+                "advance",
+                "--revision",
+                "3",
+                "--key",
+                "next-step",
+                "--confirmed-by",
+                "learner",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    advanced = json.loads(capsys.readouterr().out)
+    assert advanced["position"] == {"lesson": "intro", "step": "calls"}
+    assert main(["start", course, "--json"]) == 0
+    resumed = capsys.readouterr()
+    result = json.loads(resumed.out)
+    assert result["position"] == advanced["position"]
+    assert result["revision"] == advanced["revision"]
+    assert "Resuming starter-extension" in resumed.err
+
+
+def test_cli_start_prepares_a_required_starter(source, workspace, monkeypatch, capsys):
+    course_file = source / "COURSE.md"
+    course_file.write_text(
+        course_file.read_text().replace(
+            "project:\n- own\n- ./assets/starter", "project: ./assets/starter"
+        )
+    )
+    install_course(source, workspace=workspace)
+    monkeypatch.chdir(workspace)
+    assert main(["start", "starter-extension", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["position"] == {
+        "lesson": "intro",
+        "step": "goal",
+    }
+    assert (workspace / "starter-extension-project/agent.py").is_file()
+
+
 def test_git_course_records_one_commit_and_reuses_snapshot(git_remote, workspace):
     remote, commit, calls = git_remote
     reference = "gh:example/courses@v1#starter-extension"

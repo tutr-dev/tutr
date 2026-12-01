@@ -1,5 +1,6 @@
 # The learner command line
 
+Learners can install, list and start courses directly.
 An agent teaches an installed course by running `tutr` commands on the learner's behalf.
 Each command reads or changes one installed course through the session SDK, then reports the result.
 With `--json`, it writes one JSON envelope to standard output; human text always goes to standard error.
@@ -15,7 +16,8 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr course add SOURCE` | Installs a course into the workspace. `SOURCE` is a local folder, `gh:owner/repo[@rev][#folder]` or `git+https://...`. |
 | `tutr install SOURCE` | Installs a course from a Git URL or a configured registry name into the workspace. |
 | `tutr list` | Lists installed courses alphabetically, with their version, identity and pinned source. |
-| `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
+| `tutr start COURSE` | Starts a course and shows the first lesson's goal, or resumes the existing session. |
+| `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | On the learner's behalf, starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
 | `tutr progress COURSE` | Shows lessons passed and skipped, objectives and assurance. |
@@ -55,8 +57,25 @@ to the envelope. Each entry contains `name`, `version` (or `null`),
 
 ### Starting a course
 
-`tutr start` needs the learner's own yes.
-Without `--confirmed-by learner`, it refuses with `confirmation_required` and writes nothing.
+From the same workspace, run:
+
+```sh
+tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
+tutr start reusable-prompt
+```
+
+Run the short form yourself: the command is your consent to start.
+It uses the workspace as your own project when the course allows it.
+If the course requires one specific starter, Tutr copies it into
+`COURSE-project` without overwriting files.
+If there are multiple starter choices and no own-project option, use the explicit
+form below. On later runs, the short form shows your saved position without
+advancing it.
+
+An agent starting on the learner's behalf must use the explicit form and pass
+`--confirmed-by learner` only after the learner says yes.
+Without that confirmation, the explicit form refuses with
+`confirmation_required` and writes nothing.
 
 `--project` names a project option the course declares, such as `own` or `./starter`.
 A copied project also needs `--destination`.

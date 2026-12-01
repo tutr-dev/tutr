@@ -61,7 +61,7 @@ Act on the exit code:
 
 ## Use a fresh key for each action
 
-Every command that changes progress takes `--key KEY`.
+When you run a command that changes progress, pass `--key KEY`.
 Pick a fresh key for each action you intend, such as `start-1` or `advance-7`.
 Reuse a key only to retry the same action when you did not see its result or `advice` directs a retry.
 Tutr then replays the first result rather than acting twice.
@@ -70,6 +70,7 @@ Tutr then replays the first result rather than acting twice.
 
 Pass `--confirmed-by learner` only when the command relays something the learner actually said in this conversation, such as their choice, their answer or their go-ahead.
 
+- Only the learner should run the short form `tutr start COURSE`. On their behalf, always use the explicit start form below.
 - Never pass it for your own guess, a default or a reply you expect.
 - Never answer a call, a quiz or an explain-back for the learner.
 - You may type the build with the learner, following their decisions. Never make those decisions for them.

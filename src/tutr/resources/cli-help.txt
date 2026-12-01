@@ -11,10 +11,13 @@ installed course through these learner commands:
       at TUTR_COURSE_REGISTRY.
   tutr list
       List installed courses with their version, identity and source.
+  tutr start COURSE
+      Start an installed course and show its first goal, or resume where
+      you left off. Run this yourself to say yes to starting.
   tutr start COURSE --project CHOICE [--destination DIR]
              [--confirmed-by learner] --key KEY
-      Start the course, prepare the chosen project (such as own or ./starter)
-      and open the first step. Without --confirmed-by learner it refuses and
+      Agent form: prepare the chosen project (such as own or ./starter) and
+      open the first step. Without --confirmed-by learner it refuses and
       writes nothing. Rerunning with the same key replays what applied.
   tutr next COURSE
       Show the current step without changing anything.
