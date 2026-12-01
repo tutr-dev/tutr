@@ -9,7 +9,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, NoReturn, cast
+from typing import Any, NoReturn, TypedDict, cast
 
 from filelock import Timeout, UnixFileLock
 from jsonschema import ValidationError  # type: ignore[reportMissingTypeStubs]
@@ -28,6 +28,13 @@ from tutr.course import ContractContext, CourseDefinition, CourseError, Installe
 # Installation facts are separate from authored bytes and published records.
 # Same-user files are not a protected authority for qualified replay.
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+class InstalledPin(TypedDict):
+    name: str
+    version: str | None
+    identity: str
+    source: str
 
 
 def safe_path(root: Path, relative: str) -> Path:
@@ -123,6 +130,20 @@ def read_lock(root: Path) -> dict[str, Any]:
             "Course lock names must be unique and sorted.",
         )
     return lock
+
+
+def installed_pins(workspace: str | os.PathLike[str]) -> tuple[InstalledPin, ...]:
+    """Read catalogue metadata from the workspace's validated course lock."""
+    lock = read_lock(workspace_root(workspace))
+    return tuple(
+        InstalledPin(
+            name=entry["name"],
+            version=entry.get("version"),
+            identity=entry["identity"],
+            source=entry["source"],
+        )
+        for entry in lock["courses"]
+    )
 
 
 def sync_directory(path: Path) -> None:

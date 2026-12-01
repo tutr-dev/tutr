@@ -6,5 +6,15 @@ top-level shell can check a command name cheaply before dispatching.
 """
 
 COMMANDS = frozenset(
-    {"course", "install", "start", "next", "resume", "progress", "advance", "check"}
+    {
+        "course",
+        "install",
+        "list",
+        "start",
+        "next",
+        "resume",
+        "progress",
+        "advance",
+        "check",
+    }
 )

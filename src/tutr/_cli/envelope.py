@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, TextIO
 
+from tutr._course.install import InstalledPin
 from tutr.course import CourseError, Finding, open_installed_course
 from tutr.session import Progress, SessionView
 
@@ -68,6 +69,7 @@ class Envelope:
     legal_actions: tuple[str, ...] = ()
     progress: Mapping[str, Any] | None = None
     warnings: tuple[Notice, ...] = ()
+    courses: tuple[InstalledPin, ...] | None = None
 
     @property
     def ok(self) -> bool:
@@ -82,7 +84,7 @@ class Envelope:
         return EXIT_RUNTIME if self.code in RUNTIME_CODES else EXIT_REFUSED
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "tutr": VERSION,
             "ok": self.ok,
             "code": self.code,
@@ -99,6 +101,9 @@ class Envelope:
             ],
             "advice": self.advice,
         }
+        if self.courses is not None:
+            result["courses"] = list(self.courses)
+        return result
 
 
 def notices(findings: Sequence[Finding]) -> tuple[Notice, ...]:
