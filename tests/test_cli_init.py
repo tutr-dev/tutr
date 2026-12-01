@@ -130,6 +130,7 @@ def test_init_refuses_non_empty_directory_without_writing(tmp_path, capsys):
             "Choose a directory whose name is a valid Agent Courses course ID.",
         ),
         ("missing/course", [], "The course directory's parent must already exist."),
+        ("missing/../plan", [], "The course directory's parent must already exist."),
         (
             "course",
             ["--title", "Title\n## Lessons"],

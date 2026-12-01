@@ -77,12 +77,12 @@ def scaffold_course(
 ) -> tuple[str, tuple[str, ...]]:
     if directory.is_symlink():
         raise ScaffoldInputError("Choose a directory, not a symbolic link.")
+    if not directory.parent.is_dir():
+        raise ScaffoldInputError("The course directory's parent must already exist.")
     try:
         root = directory.resolve()
     except (OSError, RuntimeError):
         raise ScaffoldInputError("The course directory cannot be resolved.") from None
-    if not root.parent.is_dir():
-        raise ScaffoldInputError("The course directory's parent must already exist.")
     if name is not None and name != root.name:
         raise ScaffoldInputError("--name must match the course directory's name.")
     try:
