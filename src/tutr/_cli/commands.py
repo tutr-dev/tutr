@@ -393,17 +393,20 @@ def init_course(options: argparse.Namespace) -> Envelope:
         name, files = scaffold_course(
             Path(directory), name=options.name, title=options.title
         )
-    except (ScaffoldInputError, CourseError, OSError) as error:
-        if isinstance(error, CourseError):
-            message = error.findings[0].message
-        elif isinstance(error, ScaffoldInputError):
-            message = str(error)
-        else:
-            message = "The course directory could not be accessed."
+    except (ScaffoldInputError, CourseError) as error:
+        message = (
+            error.findings[0].message if isinstance(error, CourseError) else str(error)
+        )
         return Envelope(
             code=INVALID_ARGUMENTS,
             message=message,
             advice=f"Correct the directory or options, then rerun; {NO_REPLY}.",
+        )
+    except OSError:
+        return Envelope(
+            code="host_error",
+            message="The course scaffold could not be written.",
+            advice=f"Check permissions and free space, then rerun; {NO_REPLY}.",
         )
     return Envelope(
         code=OK,

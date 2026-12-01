@@ -1,6 +1,8 @@
 """Scaffold courses through the public CLI without a learner workspace."""
 
+import errno
 import json
+import os
 from importlib.resources import files
 
 import pytest
@@ -150,6 +152,27 @@ def test_init_refuses_invalid_inputs_without_writing(
         message,
     )
     assert sorted(tmp_path.iterdir()) == []
+
+
+def test_init_reports_write_failure_as_runtime_error(tmp_path, monkeypatch, capsys):
+    directory = tmp_path / "course"
+    open_file = os.open
+
+    def fail_lesson_open(path, flags, mode=0o777, *, dir_fd=None):
+        if path == "LESSON.md" and flags & os.O_EXCL:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return open_file(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", fail_lesson_open)
+    assert main(["course", "init", str(directory), "--json"]) == 4
+    envelope, human = read_envelope(capsys)
+
+    assert (envelope["ok"], envelope["code"]) == (False, "host_error")
+    assert "created" not in envelope
+    assert human.startswith(
+        "tutr: host_error: The course scaffold could not be written."
+    )
+    assert not directory.exists()
 
 
 def test_init_refuses_symlink_destination(tmp_path, capsys):

@@ -106,5 +106,6 @@ def scaffold_course(
         ),
         fresh=True,
         code="scaffold-destination",
+        propagate_io_errors=True,
     )
     return root.name, files
