@@ -137,6 +137,16 @@ def test_start_then_resume_in_second_process(cli):
     assert "3 left (intro, make, finish)" in progress_result.stderr
 
 
+def test_progress_accepts_explicit_timezone_without_system_data(cli, monkeypatch):
+    monkeypatch.setenv("PYTHONTZPATH", "")
+    cli.add()
+    for zone in ("UTC", "America/New_York"):
+        result = cli.run("progress", "minimal", "--timezone", zone)
+        assert result.returncode == 0, result.stderr
+        progress = cli.envelope(result)["progress"]
+        assert progress["streak"] == {"current_days": 0, "longest_days": 0}
+
+
 def test_start_rerun_with_key_replays(cli):
     cli.add()
     arguments = (
