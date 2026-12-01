@@ -65,8 +65,10 @@ No recommendation here requires Skilling format compatibility, changing Agent Co
 
 ## Proposed 1.0 order
 
-1. `course validate` — expose the read-only course validator with JSON findings and strict warning handling.
-2. `course show` — expose the course structure without opening a learner session.
-3. `courses` — list workspace courses with local learner progress.
-4. `upgrade` — expose exact-target preview and learner-confirmed acceptance through the CLI.
-5. `course init` — scaffold a minimal valid Agent Courses folder.
+1. `course validate` — expose the read-only validator with JSON findings and strict warnings. **Depends on:** independent; `open_course` is already on main.
+2. `course show` — expose course structure without a learner session. **Depends on:** independent; `_course/describe.py` already projects the `open_course` result, so it does not need the validate CLI.
+3. `courses` — list workspace courses with local learner progress. **Depends on:** independent; the course lock identifies installations, and existing session records provide progress and activity timestamps.
+4. `upgrade` — expose exact-target preview and learner-confirmed acceptance. **Depends on:** independent; `Session.preview_upgrade` and `AcceptUpgrade` are already on main. The CLI must prepare the accepted target within the accepting session.
+5. `course init` — scaffold a minimal valid Agent Courses folder. **Depends on:** independent; use `examples/minimal` as a model and test scaffolds with `open_course` directly.
+
+This is a priority order, not a merge order. These slices can start from main independently, but changes to the shared CLI parser and envelope may need merge coordination.
