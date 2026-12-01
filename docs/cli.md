@@ -71,6 +71,7 @@ If the course requires one specific starter, Tutr copies it into
 If there are multiple starter choices and no own-project option, use the explicit
 form below. On later runs, the short form shows your saved position without
 advancing it.
+Its JSON output also uses the learner view, without private tutor guidance.
 
 An agent starting on the learner's behalf must use the explicit form and pass
 `--confirmed-by learner` only after the learner says yes.

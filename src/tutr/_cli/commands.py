@@ -526,19 +526,18 @@ def start_for_learner(options: argparse.Namespace, host: CliHost) -> Envelope:
                     request_key=request_key(f"learner-start.{course}.{step}"),
                 )
             starter, warnings = enter_lesson(course, workspace, current)
-        view = session.view(audience="tutor")
     except CourseError as error:
         return refused(error, course=course, host=host)
     status = "Resuming" if resumed else "Started"
     goal = "".join(
         c for c in current.content.get("Goal", "") if c.isprintable() or c in "\n\t"
     )
-    message = f"{status} {course}, which {where(view)}.{starter}"
+    message = f"{status} {course}, which {where(current)}.{starter}"
     return from_view(
-        view,
+        current,
         course=course,
         message=f"{message}\n\n{goal}" if goal else message,
-        advice=advice(course, view),
+        advice=advice(course, current),
         content=True,
         progress=True,
         warnings=warnings + host_notices(host),

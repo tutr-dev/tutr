@@ -253,6 +253,10 @@ def test_refusals_exit_3(cli, tmp_path):
         assert at(shown) == ("finish", "explain-back")
         assert shown["content"]["Explain back"]
         assert "host_attested" in warnings(shown)
+    learner = cli.ok("start", "minimal", *ATTEST)
+    assert at(learner) == ("finish", "explain-back")
+    assert learner["revision"] == entered["revision"]
+    assert set(learner["content"]) == {"Goal"}
     answer = tmp_path / "explanation.txt"
     answer.write_text("It is the smallest step toward the goal.")
     judgement = ("--submission", answer, "--met", "1", "--of", "1")
