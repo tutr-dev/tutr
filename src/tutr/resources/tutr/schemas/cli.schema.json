@@ -43,7 +43,7 @@
       ]
     },
     "context": {
-      "description": "The assurance profile the course was installed under.",
+      "description": "The assurance profile used to read or install the course.",
       "enum": [
         "host-attested",
         "protected",
@@ -137,11 +137,37 @@
             "type": "string",
             "minLength": 1
           },
+          "path": {
+            "type": "string"
+          },
           "message": {
             "type": "string"
           }
         }
       }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/properties/warnings/items"
+          },
+          {
+            "required": ["path"]
+          }
+        ]
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "identity": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$(?![\\s\\S])"
     },
     "advice": {
       "description": "One sentence naming the next step and whose reply it needs.",

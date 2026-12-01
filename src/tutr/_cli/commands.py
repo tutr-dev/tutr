@@ -11,6 +11,7 @@ from typing import Literal, NoReturn
 
 from tutr._cli.envelope import (
     INVALID_ARGUMENTS,
+    OK,
     Envelope,
     Notice,
     emit,
@@ -19,7 +20,13 @@ from tutr._cli.envelope import (
     with_feedback_notice,
 )
 from tutr._cli.host import CliHost, request_key
-from tutr.course import CourseError, open_installed_course, prepare_lesson
+from tutr.course import (
+    HOST_ATTESTED_01,
+    CourseError,
+    open_course,
+    open_installed_course,
+    prepare_lesson,
+)
 from tutr.session import (
     Action,
     Advance,
@@ -266,15 +273,16 @@ def add_check(check: Parser) -> None:
 
 
 def parser() -> Parser:
-    common = Parser(add_help=False)
+    output = Parser(add_help=False)
+    output.add_argument(
+        "--json", action="store_true", help="write one JSON envelope to stdout"
+    )
+    common = Parser(add_help=False, parents=[output])
     common.add_argument(
         "--workspace",
         default=".",
         metavar="DIR",
         help="the learner's workspace (default: the current folder)",
-    )
-    common.add_argument(
-        "--json", action="store_true", help="write one JSON envelope to stdout"
     )
     common.add_argument(
         "--attest-no-edits",
@@ -283,8 +291,19 @@ def parser() -> Parser:
     )
     root = Parser(prog="tutr")
     commands = root.add_subparsers(dest="command", required=True)
-    course = commands.add_parser("course", help="manage installed courses")
-    add = course.add_subparsers(dest="action", required=True).add_parser(
+    course = commands.add_parser("course", help="validate or install courses")
+    actions = course.add_subparsers(dest="action", required=True)
+    validate = actions.add_parser(
+        "validate",
+        parents=[output],
+        help="validate a local course without installing it",
+    )
+    validate.add_argument("path", type=Path, metavar="PATH")
+    validate.add_argument(
+        "--strict", action="store_true", help="treat warnings as validation failures"
+    )
+    validate.set_defaults(read_only_handler=validate_course)
+    add = actions.add_parser(
         "add", parents=[common], help="install a course into the workspace"
     )
     add.add_argument("source", metavar="SOURCE")
@@ -355,13 +374,57 @@ def run(arguments: Sequence[str]) -> int:
             err=sys.stderr,
             human=error.text,
         )
-    host = CliHost(
-        confirmed_by=getattr(options, "confirmed_by", None),
-        attest_no_edits=options.attest_no_edits,
+    read_only: Callable[[argparse.Namespace], Envelope] | None = getattr(
+        options, "read_only_handler", None
     )
-    handler: Handler = options.handler
-    envelope = with_feedback_notice(handler(options, host), workspace=options.workspace)
+    if read_only is not None:
+        envelope = read_only(options)
+    else:
+        host = CliHost(
+            confirmed_by=getattr(options, "confirmed_by", None),
+            attest_no_edits=options.attest_no_edits,
+        )
+        handler: Handler = options.handler
+        envelope = with_feedback_notice(
+            handler(options, host), workspace=options.workspace
+        )
     return emit(envelope, as_json=options.json, out=sys.stdout, err=sys.stderr)
+
+
+def validate_course(options: argparse.Namespace) -> Envelope:
+    fix_advice = f"Fix the reported findings, then rerun; {NO_REPLY}."
+    try:
+        course = open_course(options.path, context=HOST_ATTESTED_01)
+    except CourseError as error:
+        return Envelope(
+            code=error.code,
+            message="Course validation failed.",
+            advice=fix_advice,
+            findings=error.findings,
+            invalid_input=True,
+        )
+    name = course.summary["name"]
+    if options.strict and course.warnings:
+        return Envelope(
+            code="invalid_course",
+            message=f"Course {name} did not pass strict validation.",
+            advice=fix_advice,
+            course=name,
+            context=course.context.profile,
+            warnings=course.warnings,
+            findings=course.warnings,
+            invalid_input=True,
+        )
+    return Envelope(
+        code=OK,
+        message=f"Course {name} is valid.",
+        advice=f"Review any warnings before using the course; {NO_REPLY}.",
+        course=name,
+        context=course.context.profile,
+        warnings=course.warnings,
+        summary=course.summary,
+        identity=course.identity,
+    )
 
 
 def add_course(options: argparse.Namespace, host: CliHost) -> Envelope:
