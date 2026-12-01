@@ -173,7 +173,12 @@ def test_cli_reteaches_and_blocks_leaving_review_until_correct(review):
         assert "skip" not in view["legal_actions"]
     session = Session.open(workspace, "minimal")
     learner = session.view()
-    assert learner.content["quiz-reteach"] == wrong["content"]["quiz-reteach"]
+    assert learner.content["Goal"] == wrong["content"]["Goal"]
+    assert learner.content["quiz-2"] == wrong["content"]["quiz-2"]
+    assert learner.feedback["quiz_retry"] is True
+    assert "Advance" not in learner.legal_actions
+    assert "quiz-reteach" not in learner.content
+    assert wrong["content"]["quiz-reteach"] not in repr(learner)
     assert "quiz-why" not in learner.content
     assert "Build" not in learner.content
     events = workspace / ".agents/records/minimal/events.jsonl"

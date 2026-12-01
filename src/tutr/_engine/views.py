@@ -132,10 +132,11 @@ def render(
             )
             if quiz_retry:
                 feedback["quiz_retry"] = True
-                if audience == "tutor" and "Build" in lesson.sections:
-                    content["Build"] = lesson.sections["Build"]
-                if question.reteach is not None:
-                    content["quiz-reteach"] = question.reteach
+                if audience == "tutor":
+                    if "Build" in lesson.sections:
+                        content["Build"] = lesson.sections["Build"]
+                    if question.reteach is not None:
+                        content["quiz-reteach"] = question.reteach
     passed = tuple(
         item.id
         for item in course.lessons

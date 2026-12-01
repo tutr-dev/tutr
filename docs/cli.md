@@ -59,7 +59,8 @@ Teach the build before offering the quiz.
 `answer-quiz` and `quiz-N` content are available only at review.
 Each command accepts the current question, counted from 0.
 A wrong answer keeps the same question current and blocks leaving review until the learner answers it correctly.
-Reteach using the returned lesson content and any `quiz-reteach` guidance, then ask the same question again.
+Reteach using the returned lesson content and adapt any tutor-only `quiz-reteach` guidance without quoting it.
+Then ask the same question again.
 Use a fresh `--key` for each new learner answer; reuse an existing key only to replay that submission.
 The pending reteach and question survive `resume` and separate CLI commands.
 A new answer at any other step refuses with `invalid_action` and changes no state.
