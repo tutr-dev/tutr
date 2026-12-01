@@ -16,7 +16,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
-| `tutr progress COURSE` | Shows lessons passed and skipped, objectives and assurance. |
+| `tutr progress COURSE` | Shows the current position, lessons passed, skipped and left, and what you have evidenced. |
 | `tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner] [values]` | Takes one teaching step, named by `VERB`. |
 | `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
 
@@ -128,7 +128,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `position` | `{"lesson": ..., "step": ...}`, or `null` outside a lesson. |
 | `content` | The tutor view of the current step. It is empty when a command shows none. |
 | `legal_actions` | The advance verbs, and `check`, that the current step allows. |
-| `progress` | Lessons `passed` and `skipped`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
+| `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects. |
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
 
@@ -137,6 +137,9 @@ State `Goal` as written, then wait for the learner's reply.
 Adapt the other teaching content in your own words.
 Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint` and `quiz-why`, as the step allows.
 Standard error may be shown to the learner, so it never repeats `content`.
+
+`remaining` lists unstarted and in-progress lessons in course order.
+Skipped lessons are not remaining and do not count as passed.
 
 Which commands fill `content` and `progress`:
 

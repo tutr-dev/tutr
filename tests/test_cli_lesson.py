@@ -325,6 +325,11 @@ def test_skipped_step_is_not_passed(cli):
     cli.ok(*cli.advance("minimal", "skip", "skip-intro", *LEARNER))
     progress = cli.progress("minimal")
     assert (progress["passed"], progress["skipped"]) == ([], ["intro"])
+    assert progress["remaining"] == ["make", "finish"]
+    assert (
+        "minimal is between lessons, after intro"
+        in cli.ok("progress", "minimal")["message"]
+    )
 
     cli.ok(*cli.advance("minimal", "advance", "enter-make"))
     cli.ok(*cli.advance("minimal", "advance", "make-goal", *LEARNER))
@@ -336,5 +341,6 @@ def test_skipped_step_is_not_passed(cli):
         progress = cli.ok(reader, "minimal")["progress"]
         assert progress["passed"] == []
         assert progress["skipped"] == ["intro", "make"]
+        assert progress["remaining"] == ["finish"]
         assert progress["objectives"] == []
         assert progress["complete"] is False

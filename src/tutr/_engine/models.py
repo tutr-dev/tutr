@@ -106,6 +106,7 @@ class Progress:
     total: int
     complete: bool
     assurance: str
+    remaining: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
