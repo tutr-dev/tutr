@@ -161,6 +161,7 @@ def progress_json(progress: Progress) -> dict[str, Any]:
             "current_days": progress.streak.current_days,
             "longest_days": progress.streak.longest_days,
         },
+        "badges": [{"id": item.id, "label": item.label} for item in progress.badges],
         "objectives": [
             {
                 "id": item.id,

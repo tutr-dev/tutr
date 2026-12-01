@@ -143,6 +143,8 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
     report = cli.ok("progress", "minimal", "--timezone", "UTC")
     assert report["progress"]["streak"] == {"current_days": 1, "longest_days": 1}
     assert "current streak: 1 day." in report["message"]
+    assert report["progress"]["badges"] == [{"id": "first-step", "label": "First step"}]
+    assert "Earned badges: First step." in report["message"]
     helped = cli.ok(
         *cli.advance("minimal", "hint", "first-hint", "--level", "1", *LEARNER)
     )
@@ -227,6 +229,7 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
     progress = cli.progress("minimal")
     assert progress["passed"] == ["intro", "make", "finish"]
     assert progress["skipped"] == []
+    assert {"id": "course-complete", "label": "Course complete"} in progress["badges"]
     assert progress["complete"] is True
     assert progress["assurance"] == "host-attested"
     assert [

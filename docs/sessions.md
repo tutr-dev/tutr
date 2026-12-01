@@ -46,6 +46,22 @@ The example provides no host services.
 Actions needing learner input or evidence refuse with `unsupported_capability` until those services are supplied.
 The [learner CLI](cli.md) exposes this summary through `tutr progress COURSE`.
 
+### Earned badges
+
+`view.progress.badges` lists earned `Badge` objects with stable IDs and display labels.
+
+| Badge | Earned when |
+| --- | --- |
+| `first-step` | The learner advances a teaching step or passes a lesson. |
+| `module-complete` | The learner passes every lesson in any non-empty authored phase. |
+| `course-complete` | The learner passes every lesson in one course version. |
+| `streak-3` | The learner reaches a three-day streak. |
+| `streak-7` | The learner reaches a seven-day streak. |
+
+Skipped lessons do not earn completion badges.
+Badges come from committed history for this installation, including earlier course versions.
+Streak badges use the longest streak in the selected timezone, so letting a streak expire does not remove them.
+
 ## Supply host reports
 
 `tutr.host.HostServices` accepts optional learner-input, evidence, judgement, command, observation and assessment-control services.

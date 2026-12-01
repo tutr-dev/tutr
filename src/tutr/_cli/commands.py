@@ -709,10 +709,12 @@ def progress_message(course: str, view: SessionView, tally: str) -> str:
     remaining = ", ".join(progress.remaining) or "none"
     current = progress.streak.current_days
     days = "day" if current == 1 else "days"
+    badges = ", ".join(badge.label for badge in progress.badges) or "none"
     return (
         f"{course} {position}; {tally}, {len(progress.remaining)} left ({remaining}); "
         f"{len(progress.objectives)} objectives evidenced, "
-        f"{progress.assurance} assurance; current streak: {current} {days}."
+        f"{progress.assurance} assurance; current streak: {current} {days}. "
+        f"Earned badges: {badges}."
     )
 
 

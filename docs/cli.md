@@ -20,7 +20,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
-| `tutr progress COURSE [--timezone ZONE]` | Shows the current position, lessons passed, skipped and left, evidence, and the current streak. |
+| `tutr progress COURSE [--timezone ZONE]` | Shows the current position, lessons passed, skipped and left, evidence, the current streak, and earned badges. |
 | `tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner] [values]` | Takes one teaching step, named by `VERB`. |
 | `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
 
@@ -185,7 +185,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `position` | `{"lesson": ..., "step": ...}`, or `null` outside a lesson. |
 | `content` | The tutor view of the current step. It is empty when a command shows none. |
 | `legal_actions` | The advance verbs, and `check`, that the current step allows. |
-| `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete`, `assurance` and `streak`, or `null`. |
+| `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete`, `assurance`, `streak` and `badges`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
 | `created` | On `course init` success, the files created relative to the course directory. |
 | `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
@@ -204,6 +204,8 @@ Skipped lessons are not remaining and do not count as passed.
 A day counts if the learner advances a teaching step or passes a lesson.
 The current streak ends at the most recent activity and stays current through the
 next calendar day. Starting, skipping, revising and reading do not count.
+`badges` lists earned badges as `{"id": ..., "label": ...}`.
+See the [badge rules](sessions.md#earned-badges) for the five milestones.
 
 Which commands fill `content` and `progress`:
 

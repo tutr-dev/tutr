@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import datetime, tzinfo
 from typing import Any
 
+from tutr._engine.badges import earned_badges
 from tutr._engine.models import (
     Audience,
     HelpResult,
@@ -13,7 +14,6 @@ from tutr._engine.models import (
     Progress,
     QuizFeedback,
     SessionView,
-    Streak,
 )
 from tutr._engine.outcomes import check_outcomes, judgement_outcomes
 from tutr._engine.streaks import measure_streak
@@ -145,9 +145,7 @@ def render(
         position,
         dict(content),
         legal(course, record, quiz_retry=quiz_retry),
-        _progress(
-            course, record, measure_streak(stored.activity, timezone=timezone, now=now)
-        ),
+        _progress(course, stored, timezone=timezone, now=now),
         dict(feedback),
         stored.findings,
         checks=check_outcomes(course, record),
@@ -158,8 +156,13 @@ def render(
 
 
 def _progress(
-    course: CourseDefinition, record: Mapping[str, Any], streak: Streak
+    course: CourseDefinition,
+    stored: StoredView,
+    *,
+    timezone: tzinfo | None,
+    now: datetime | None,
 ) -> Progress:
+    record = stored.record
     passed = tuple(
         item.id
         for item in course.lessons
@@ -172,6 +175,7 @@ def _progress(
     )
     remaining = tuple(item.id for item in course.lessons if not terminal(record, item))
     assurance = course.context.profile
+    streak = measure_streak(stored.activity, timezone=timezone, now=now)
     return Progress(
         passed=passed,
         skipped=skipped,
@@ -184,4 +188,5 @@ def _progress(
         assurance=assurance,
         remaining=remaining,
         streak=streak,
+        badges=earned_badges(stored.milestones, streak),
     )
