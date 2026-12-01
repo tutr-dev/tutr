@@ -19,6 +19,7 @@ from tutr._cli.envelope import (
     with_feedback_notice,
 )
 from tutr._cli.host import CliHost, request_key
+from tutr._cli.registry import install_source
 from tutr.course import CourseError, open_installed_course, prepare_lesson
 from tutr.session import (
     Action,
@@ -289,6 +290,11 @@ def parser() -> Parser:
     )
     add.add_argument("source", metavar="SOURCE")
     add.set_defaults(handler=add_course)
+    install = commands.add_parser(
+        "install", parents=[common], help="install a course by Git URL or registry name"
+    )
+    install.add_argument("source", metavar="SOURCE")
+    install.set_defaults(handler=partial(add_course, resolve_input=install_source))
     start = commands.add_parser(
         "start", parents=[common], help="start a course with the learner's yes"
     )
@@ -364,10 +370,15 @@ def run(arguments: Sequence[str]) -> int:
     return emit(envelope, as_json=options.json, out=sys.stdout, err=sys.stderr)
 
 
-def add_course(options: argparse.Namespace, host: CliHost) -> Envelope:
+def add_course(
+    options: argparse.Namespace,
+    host: CliHost,
+    *,
+    resolve_input: Callable[[str], str] = str,
+) -> Envelope:
     workspace: str = options.workspace
     try:
-        installed = host.install(options.source, workspace=workspace)
+        installed = host.install(resolve_input(options.source), workspace=workspace)
     except CourseError as error:
         return refused(error, course=None)
     name = installed.course.summary["name"]

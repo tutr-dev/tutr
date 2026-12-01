@@ -6,6 +6,9 @@ installed course through these learner commands:
   tutr course add SOURCE
       Install a course: a local folder, gh:owner/repo[@rev][#folder] or
       git+https://...
+  tutr install SOURCE
+      Install a course from an HTTPS Git URL or a name in the JSON index
+      at TUTR_COURSE_REGISTRY.
   tutr start COURSE --project CHOICE [--destination DIR]
              [--confirmed-by learner] --key KEY
       Start the course, prepare the chosen project (such as own or ./starter)

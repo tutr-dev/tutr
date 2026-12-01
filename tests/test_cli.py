@@ -20,10 +20,10 @@ def test_help(consumers):
             "0.1.0\n",
             "",
         )
-        unknown = consumer.run(*command, "install")
+        unknown = consumer.run(*command, "not-a-command")
         assert (unknown.returncode, unknown.stdout, unknown.stderr) == (
             2,
             "",
             "usage: tutr [-h] [--version]\n"
-            "tutr: error: unrecognized arguments: install\n",
+            "tutr: error: unrecognized arguments: not-a-command\n",
         )

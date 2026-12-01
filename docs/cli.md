@@ -13,6 +13,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | Command | What it does |
 | --- | --- |
 | `tutr course add SOURCE` | Installs a course into the workspace. `SOURCE` is a local folder, `gh:owner/repo[@rev][#folder]` or `git+https://...`. |
+| `tutr install SOURCE` | Installs a course from a Git URL or a configured registry name into the workspace. |
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
@@ -25,6 +26,26 @@ Every command above takes three shared options:
 - `--workspace DIR` names the learner's workspace. It defaults to the current folder.
 - `--json` writes the envelope to standard output.
 - `--attest-no-edits` states that project editing is off, for explain-back.
+
+### Installing a course
+
+`tutr install https://github.com/example/my-course.git` pins an Agent Courses
+0.1 course in the current workspace. A repository can also contain a course in
+a subfolder; append `#folder` to select it. The existing
+`gh:owner/repo[@rev][#folder]` and `git+https://...` forms also work.
+Use credential-free URLs; Git can use its configured credential helpers.
+
+To install by name, set `TUTR_COURSE_REGISTRY` to the path of a local JSON file:
+
+```json
+{
+  "intro": "https://github.com/example/my-course.git"
+}
+```
+
+Run `tutr install intro`. The registry name is only an alias for the URL;
+use the installed course name reported by Tutr in subsequent commands.
+Installing the same source again keeps its existing pin.
 
 ### Starting a course
 
