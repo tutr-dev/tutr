@@ -173,6 +173,16 @@
       "description": "One sentence naming the next step and whose reply it needs.",
       "type": "string",
       "minLength": 1
+    },
+    "created": {
+      "description": "Files created by course init, relative to the course directory.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     }
   },
   "if": {

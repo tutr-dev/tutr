@@ -21,6 +21,7 @@ from tutr._cli.envelope import (
 )
 from tutr._cli.host import CliHost, request_key
 from tutr._course.reader import is_remote_source
+from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr.course import (
     HOST_ATTESTED_01,
     CourseError,
@@ -298,8 +299,17 @@ def parser() -> Parser:
     )
     root = Parser(prog="tutr")
     commands = root.add_subparsers(dest="command", required=True)
-    course = commands.add_parser("course", help="validate or install courses")
+    course = commands.add_parser("course", help="create, validate or install courses")
     actions = course.add_subparsers(dest="action", required=True)
+    init = actions.add_parser(
+        "init", parents=[output], help="scaffold a minimal course in a directory"
+    )
+    init.add_argument("directory", metavar="DIR")
+    init.add_argument("--name", help="course ID; must match the directory name")
+    init.add_argument(
+        "--title", help="course heading; defaults from the directory name"
+    )
+    init.set_defaults(standalone_handler=init_course)
     validate = actions.add_parser(
         "validate",
         parents=[output],
@@ -309,7 +319,7 @@ def parser() -> Parser:
     validate.add_argument(
         "--strict", action="store_true", help="treat warnings as validation failures"
     )
-    validate.set_defaults(read_only_handler=validate_course)
+    validate.set_defaults(standalone_handler=validate_course)
     add = actions.add_parser(
         "add", parents=[common], help="install a course into the workspace"
     )
@@ -381,11 +391,11 @@ def run(arguments: Sequence[str]) -> int:
             err=sys.stderr,
             human=error.text,
         )
-    read_only: Callable[[argparse.Namespace], Envelope] | None = getattr(
-        options, "read_only_handler", None
+    standalone: Callable[[argparse.Namespace], Envelope] | None = getattr(
+        options, "standalone_handler", None
     )
-    if read_only is not None:
-        envelope = read_only(options)
+    if standalone is not None:
+        envelope = standalone(options)
     else:
         host = CliHost(
             confirmed_by=getattr(options, "confirmed_by", None),
@@ -396,6 +406,38 @@ def run(arguments: Sequence[str]) -> int:
             handler(options, host), workspace=options.workspace
         )
     return emit(envelope, as_json=options.json, out=sys.stdout, err=sys.stderr)
+
+
+def init_course(options: argparse.Namespace) -> Envelope:
+    try:
+        directory: str = options.directory
+        if not directory:
+            raise ScaffoldInputError("Supply a course directory.")
+        name, files = scaffold_course(
+            Path(directory), name=options.name, title=options.title
+        )
+    except (ScaffoldInputError, CourseError) as error:
+        message = (
+            error.findings[0].message if isinstance(error, CourseError) else str(error)
+        )
+        return Envelope(
+            code=INVALID_ARGUMENTS,
+            message=message,
+            advice=f"Correct the directory or options, then rerun; {NO_REPLY}.",
+        )
+    except OSError:
+        return Envelope(
+            code="host_error",
+            message="The course scaffold could not be written.",
+            advice=f"Check permissions and free space, then rerun; {NO_REPLY}.",
+        )
+    return Envelope(
+        code=OK,
+        message=f"Scaffolded course {name}.",
+        advice=f"Edit the placeholders to describe your course; {NO_REPLY}.",
+        course=name,
+        created=files,
+    )
 
 
 def validate_course(options: argparse.Namespace) -> Envelope:

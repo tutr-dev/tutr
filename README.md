@@ -1,6 +1,6 @@
 # Tutr
 
-Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains Tutr SDK `0.1.0`, distributed as `tutr-dev`. It reads Agent Courses 0.1 folders, pins local and Git sources, prepares editable projects and provides durable teaching sessions with permission-backed command checks, bounded observations and controlled explain-back. The [`tutr` CLI](docs/cli.md) validates local courses, installs courses and drives learner sessions. Host qualification remains unfinished.
+Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains Tutr SDK `0.1.0`, distributed as `tutr-dev`. It reads Agent Courses 0.1 folders, pins local and Git sources, prepares editable projects and provides durable teaching sessions with permission-backed command checks, bounded observations and controlled explain-back. The [`tutr` CLI](docs/cli.md) scaffolds and validates local courses, installs courses and drives learner sessions. Host qualification remains unfinished.
 
 ## Install the SDK
 

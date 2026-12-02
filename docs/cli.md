@@ -1,7 +1,7 @@
 # The learner command line
 
 An agent teaches an installed course by running `tutr` commands on the learner's behalf.
-Authors can also validate a local course before installing it.
+Authors can also scaffold and validate a local course before installing it.
 With `--json`, it writes one JSON envelope to standard output; human text always goes to standard error.
 The agent reads the envelope, adapts its content for the learner and follows its advice.
 
@@ -12,6 +12,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 
 | Command | What it does |
 | --- | --- |
+| `tutr course init DIR [--name NAME] [--title TITLE]` | Creates a minimal Agent Courses 0.1 course in a new or empty directory. |
 | `tutr course validate PATH [--strict]` | Validates a local course without installing it or using a workspace. |
 | `tutr course add SOURCE` | Installs a course into the workspace. `SOURCE` is a local folder, `gh:owner/repo[@rev][#folder]` or `git+https://...`. |
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
@@ -22,10 +23,18 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
 
 Every command above takes `--json` to write the envelope to standard output.
-The learner commands (all except `course validate`) also take:
+All commands except `course init` and `course validate` also take:
 
 - `--workspace DIR` names the learner's workspace. It defaults to the current folder.
 - `--attest-no-edits` states that project editing is off, for explain-back.
+
+### Creating a course
+
+`tutr course init DIR` writes `COURSE.md`, `intro/LESSON.md` and its tutor rubric without using a learner workspace.
+The parent must exist. A non-empty destination is refused without changing any files.
+The course ID defaults to the directory name. If you pass `--name`, it must match that name, as Agent Courses 0.1 requires.
+Use `--title` to set the course heading without changing its ID.
+Invalid inputs exit 2. On success, the JSON envelope's `created` array lists the files relative to `DIR`.
 
 ### Validating a course
 
@@ -140,7 +149,8 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `content` | The tutor view of the current step. It is empty when a command shows none. |
 | `legal_actions` | The advance verbs, and `check`, that the current step allows. |
 | `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
-| `warnings` | A list of `{"code": ..., "message": ...}` objects. |
+| `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
+| `created` | On `course init` success, the files created relative to the course directory. |
 | `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
 | `summary`, `identity` | On validation success, the catalogue-safe metadata and captured content identity. |
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
@@ -158,7 +168,7 @@ Which commands fill `content` and `progress`:
 
 | Command | `content` | `progress` |
 | --- | --- | --- |
-| `course validate` | empty | `null` |
+| `course init`, `course validate` | empty | `null` |
 | `course add` | empty | `null` |
 | `start`, `resume`, `advance`, `check` | filled | filled |
 | `next` | filled | `null` |
@@ -197,6 +207,6 @@ Tell the learner that no feedback is being collected.
 | 3 | A refusal, such as `confirmation_required` or `stale_revision`. |
 | 4 | A runtime or recovery error: `recovery_required`, `host_error` or `source_unavailable`. |
 
-With `--json`, invalid input still writes an envelope. Standard error shows usage for CLI usage errors or diagnostics for validation failures.
+With `--json`, invalid input still writes an envelope, and standard error shows the usage or a diagnostic.
 A `recovery_required` error means the course's records need inspection.
 Stop, and tell the learner, before doing anything else.

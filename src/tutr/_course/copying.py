@@ -1,5 +1,6 @@
 """Resolve complete copy plans and create contained files without replacement."""
 
+import errno
 import os
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -133,7 +134,12 @@ def preflight(root: Path, plan: CopyPlan, *, fresh: bool, code: str) -> dict[str
 
 
 def write_copy(
-    root: Path, plan: CopyPlan, *, fresh: bool, code: str
+    root: Path,
+    plan: CopyPlan,
+    *,
+    fresh: bool,
+    code: str,
+    propagate_io_errors: bool = False,
 ) -> tuple[str, ...]:
     targets = preflight(root, plan, fresh=fresh, code=code)
     with ExitStack() as stack:
@@ -181,7 +187,7 @@ def write_copy(
                     output.write(payload)
                     if relative in plan.executables:
                         os.fchmod(output.fileno(), 0o755)
-        except OSError:
+        except OSError as failure:
             for parent, name, inode in reversed(created_files):
                 try:
                     if (
@@ -197,6 +203,13 @@ def write_copy(
                 except OSError:
                     # Concurrently added learner work must survive rollback.
                     pass
+            if propagate_io_errors and failure.errno not in {
+                errno.EEXIST,
+                errno.EISDIR,
+                errno.ELOOP,
+                errno.ENOTDIR,
+            }:
+                raise
             error(
                 "copy_conflict",
                 code,
