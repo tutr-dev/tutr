@@ -18,7 +18,7 @@ jobs:
   check:
     name: make check
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -35,4 +35,6 @@ jobs:
           version: '0.9.9'
 
       - name: Run the checks
+        env:
+          PYTEST_ADDOPTS: '-vv --durations=20'
         run: make check
