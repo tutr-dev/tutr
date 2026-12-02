@@ -4,9 +4,11 @@ import json
 import shutil
 import subprocess
 from contextlib import contextmanager
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from tutr.cli import main
 from tutr.course import (
@@ -308,6 +310,43 @@ def test_cli_install_refuses_unknown_registry_name(workspace, monkeypatch, capsy
     assert result["code"] == "invalid_source"
     assert "TUTR_COURSE_REGISTRY" in result["message"]
     assert list(workspace.iterdir()) == []
+
+
+def test_cli_list_empty_workspace(workspace, monkeypatch, capsys):
+    monkeypatch.chdir(workspace)
+    assert main(["list", "--json"]) == 0
+    output = capsys.readouterr()
+    assert json.loads(output.out)["courses"] == []
+    assert "No courses installed" in output.err
+    assert not (workspace / ".agents").exists()
+
+
+def test_cli_list_reports_installed_pins_offline(git_remote, workspace, capsys):
+    remote, _, _ = git_remote
+    url = "https://example.invalid/courses.git#starter-extension"
+    assert main(["install", url, "--workspace", str(workspace)]) == 0
+    shutil.rmtree(remote)
+    local = install_course(FIXTURE.parent / "minimal", workspace=workspace)
+    fetched = open_installed_course("starter-extension", workspace=workspace)
+    expected = [
+        {
+            "name": installed.course.summary["name"],
+            "version": installed.course.summary.get("version"),
+            "identity": installed.course.identity,
+            "source": pinned_source,
+        }
+        for installed, pinned_source in ((local, "local"), (fetched, "git+" + url))
+    ]
+    capsys.readouterr()
+    assert main(["list", "--workspace", str(workspace), "--json"]) == 0
+    output = capsys.readouterr()
+    envelope = json.loads(output.out)
+    schema = files("tutr").joinpath("resources", "tutr", "schemas", "cli.schema.json")
+    Draft202012Validator(json.loads(schema.read_text())).validate(envelope)
+    assert envelope["courses"] == expected
+    assert "minimal" in output.err
+    assert expected[1]["identity"] in output.err
+    assert "git+" + url in output.err
 
 
 def test_git_course_records_one_commit_and_reuses_snapshot(git_remote, workspace):

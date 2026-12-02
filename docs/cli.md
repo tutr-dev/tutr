@@ -16,6 +16,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr course validate PATH [--strict]` | Validates a local course without installing it or using a workspace. |
 | `tutr course add SOURCE` | Installs a course into the workspace. `SOURCE` is a local folder, `gh:owner/repo[@rev][#folder]` or `git+https://...`. |
 | `tutr install SOURCE` | Installs a course from a Git URL or a configured registry name into the workspace. |
+| `tutr list` | Lists installed courses alphabetically, with their version, identity and pinned source. |
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
@@ -66,6 +67,11 @@ To install by name, set `TUTR_COURSE_REGISTRY` to the path of a local JSON file:
 Run `tutr install intro`. The registry name is only an alias for the URL;
 use the installed course name reported by Tutr in subsequent commands.
 Installing the same source again keeps its existing pin.
+
+`tutr list` reads the workspace's course lock without contacting Git or
+opening a session. With `--json`, a successful list adds a `courses` array
+to the envelope. Each entry contains `name`, `version` (or `null`),
+`identity` and `source`. Local installations report the source as `local`.
 
 ### Starting a course
 

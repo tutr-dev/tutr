@@ -42,6 +42,21 @@
         "null"
       ]
     },
+    "courses": {
+      "description": "Installed course pins, present on a successful list command.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "version", "identity", "source"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "version": {"type": ["string", "null"]},
+          "identity": {"type": "string"},
+          "source": {"type": "string"}
+        }
+      }
+    },
     "context": {
       "description": "The assurance profile used to read or install the course.",
       "enum": [

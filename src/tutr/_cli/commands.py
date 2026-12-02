@@ -21,6 +21,7 @@ from tutr._cli.envelope import (
 )
 from tutr._cli.host import CliHost, request_key
 from tutr._cli.registry import install_source
+from tutr._course.install import installed_pins
 from tutr._course.reader import is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr.course import (
@@ -331,6 +332,9 @@ def parser() -> Parser:
     )
     install.add_argument("source", metavar="SOURCE")
     install.set_defaults(handler=partial(add_course, resolve_input=install_source))
+    commands.add_parser(
+        "list", parents=[common], help="list the courses installed in the workspace"
+    ).set_defaults(handler=list_courses)
     start = commands.add_parser(
         "start", parents=[common], help="start a course with the learner's yes"
     )
@@ -508,6 +512,28 @@ def add_course(
         content=False,
         progress=False,
         warnings=notices(installed.course.warnings),
+    )
+
+
+def list_courses(options: argparse.Namespace, _host: CliHost) -> Envelope:
+    try:
+        pins = installed_pins(options.workspace)
+    except CourseError as error:
+        return refused(error, course=None)
+    rows = [
+        f"{pin['name']}  {pin['version'] or 'unversioned'}  "
+        f"{pin['identity']}  {pin['source']}"
+        for pin in pins
+    ]
+    return Envelope(
+        code="ok",
+        message="Installed courses:\n" + "\n".join(rows)
+        if rows
+        else "No courses installed in this workspace.",
+        advice=f"Choose a course to open; {NO_REPLY}."
+        if rows
+        else f"Run `tutr install SOURCE` to install a course; {NO_REPLY}.",
+        courses=pins,
     )
 
 

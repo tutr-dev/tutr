@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, TextIO
 
+from tutr._course.install import InstalledPin
 from tutr.course import CourseError, Finding, open_installed_course
 from tutr.session import Progress, SessionView
 
@@ -72,6 +73,7 @@ class Envelope:
     summary: Mapping[str, str] | None = None
     identity: str | None = None
     invalid_input: bool = False
+    courses: tuple[InstalledPin, ...] | None = None
     created: tuple[str, ...] = ()
 
     @property
@@ -110,6 +112,8 @@ class Envelope:
             value["summary"] = dict(self.summary)
         if self.identity is not None:
             value["identity"] = self.identity
+        if self.courses is not None:
+            value["courses"] = list(self.courses)
         return value
 
 
