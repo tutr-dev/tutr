@@ -1,10 +1,13 @@
 Tutr SDK and CLI foundation.
 
-Create a course or teach an installed course:
+Create or validate a local course, or teach an installed course:
 
   tutr course init DIR [--name NAME] [--title TITLE]
       Scaffold a minimal local course in a new or empty directory.
       If provided, NAME must match the directory name.
+  tutr course validate PATH [--strict]
+      Validate a local course without installing it or using a workspace.
+      With --strict, warnings fail validation.
   tutr course add SOURCE
       Install a course: a local folder, gh:owner/repo[@rev][#folder] or
       git+https://...
@@ -32,9 +35,10 @@ Create a course or teach an installed course:
       check. Command checks are refused.
 
 Learner commands take --workspace DIR (default: the current folder) and
---attest-no-edits. All commands above take --json. Standard output holds one JSON
-envelope; human text always goes to standard error. The envelope's content is
-the tutor view: adapt it, and never show it raw to the learner.
+--attest-no-edits. All commands above take --json, which writes one JSON
+envelope to standard output. Human text always goes to standard error. The
+envelope's content is the tutor view: adapt it, and never show it raw to the
+learner.
 
 A key is a fresh string you pick for each intended action. Reuse it only to
 retry that action. --revision is the revision from the envelope you acted on;

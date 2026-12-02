@@ -75,15 +75,17 @@ def validate_subtree(
             )
 
 
+def is_remote_source(source: str) -> bool:
+    return "://" in source or source.startswith(
+        ("gh:", "git:", "git+", "http:", "https:")
+    )
+
+
 def read_course(
     source: str | os.PathLike[str], *, context: ContractContext | None = None
 ) -> CourseDefinition:
     raw = os.fspath(source)
-    if (
-        not raw
-        or "://" in raw
-        or raw.startswith(("gh:", "git:", "git+", "http:", "https:"))
-    ):
+    if not raw or is_remote_source(raw):
         raise CourseError(
             "unsupported_source",
             Finding(

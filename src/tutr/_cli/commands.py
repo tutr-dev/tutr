@@ -20,8 +20,15 @@ from tutr._cli.envelope import (
     with_feedback_notice,
 )
 from tutr._cli.host import CliHost, request_key
+from tutr._course.reader import is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
-from tutr.course import CourseError, open_installed_course, prepare_lesson
+from tutr.course import (
+    HOST_ATTESTED_01,
+    CourseError,
+    open_course,
+    open_installed_course,
+    prepare_lesson,
+)
 from tutr.session import (
     Action,
     Advance,
@@ -173,6 +180,12 @@ def whole(value: str, *, least: int = 0) -> int:
     return int(value)
 
 
+def nonempty_path(value: str) -> str:
+    if not value:
+        raise argparse.ArgumentTypeError("supply a non-empty course path")
+    return value
+
+
 def submission(path: str) -> str:
     """Read the learner's explain-back answer, which never enters any record."""
     try:
@@ -286,7 +299,7 @@ def parser() -> Parser:
     )
     root = Parser(prog="tutr")
     commands = root.add_subparsers(dest="command", required=True)
-    course = commands.add_parser("course", help="create or install courses")
+    course = commands.add_parser("course", help="create, validate or install courses")
     actions = course.add_subparsers(dest="action", required=True)
     init = actions.add_parser(
         "init", parents=[output], help="scaffold a minimal course in a directory"
@@ -297,6 +310,16 @@ def parser() -> Parser:
         "--title", help="course heading; defaults from the directory name"
     )
     init.set_defaults(standalone_handler=init_course)
+    validate = actions.add_parser(
+        "validate",
+        parents=[output],
+        help="validate a local course without installing it",
+    )
+    validate.add_argument("path", type=nonempty_path, metavar="PATH")
+    validate.add_argument(
+        "--strict", action="store_true", help="treat warnings as validation failures"
+    )
+    validate.set_defaults(standalone_handler=validate_course)
     add = actions.add_parser(
         "add", parents=[common], help="install a course into the workspace"
     )
@@ -414,6 +437,44 @@ def init_course(options: argparse.Namespace) -> Envelope:
         advice=f"Edit the placeholders to describe your course; {NO_REPLY}.",
         course=name,
         created=files,
+    )
+
+
+def validate_course(options: argparse.Namespace) -> Envelope:
+    fix_advice = f"Fix the reported findings, then rerun; {NO_REPLY}."
+    path: str = options.path
+    source = path if is_remote_source(path) else Path(path)
+    try:
+        course = open_course(source, context=HOST_ATTESTED_01)
+    except CourseError as error:
+        return Envelope(
+            code=error.code,
+            message="Course validation failed.",
+            advice=fix_advice,
+            findings=error.findings,
+            invalid_input=True,
+        )
+    name = course.summary["name"]
+    if options.strict and course.warnings:
+        return Envelope(
+            code="invalid_course",
+            message=f"Course {name} did not pass strict validation.",
+            advice=fix_advice,
+            course=name,
+            context=course.context.profile,
+            warnings=course.warnings,
+            findings=course.warnings,
+            invalid_input=True,
+        )
+    return Envelope(
+        code=OK,
+        message=f"Course {name} is valid.",
+        advice=f"Review any warnings before using the course; {NO_REPLY}.",
+        course=name,
+        context=course.context.profile,
+        warnings=course.warnings,
+        summary=course.summary,
+        identity=course.identity,
     )
 
 
