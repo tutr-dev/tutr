@@ -7,7 +7,7 @@ from typing import Any
 
 from tutr._engine.steps import steps
 from tutr._storage.events import LESSON_KINDS
-from tutr._storage.models import initial_record, refuse
+from tutr._storage.models import Milestones, initial_record, refuse
 from tutr.course import CourseDefinition, LessonDefinition
 
 Resolver = Callable[[Mapping[str, Any]], CourseDefinition]
@@ -34,6 +34,7 @@ class Replay:
         self.used_admissions: set[str] = set()
         self.transition: dict[str, Any] | None = None
         self.activity: list[datetime] = []
+        self._past_milestones = Milestones()
 
     def apply(self, event: dict[str, Any]) -> bool:
         kind = event["kind"]
@@ -87,6 +88,7 @@ class Replay:
             self.record["history"].append(
                 {key: deepcopy(self.record[key]) for key in ARCHIVE}
             )
+            self._past_milestones = self.milestones()
         self.course = course
         self.record.update(
             course=course.summary["name"],
@@ -101,6 +103,25 @@ class Replay:
         )
         self.transition = event
         return True
+
+    def milestones(self) -> Milestones:
+        past = self._past_milestones
+        if self.course is None or (past.module_complete and past.course_complete):
+            return past
+        passed = {
+            lesson
+            for lesson, entry in self.record["lessons"].items()
+            if entry["status"] == "passed"
+        }
+        return Milestones(
+            module_complete=past.module_complete
+            or any(
+                phase.lessons and passed.issuperset(phase.lessons)
+                for phase in self.course.phases
+            ),
+            course_complete=past.course_complete
+            or len(passed) == len(self.course.lessons),
+        )
 
     def _lesson(
         self, event: dict[str, Any], lesson: LessonDefinition, repeated_receipt: bool

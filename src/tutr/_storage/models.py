@@ -10,6 +10,12 @@ Operation = Literal["call", "check", "explain"]
 
 
 @dataclass(frozen=True)
+class Milestones:
+    module_complete: bool = False
+    course_complete: bool = False
+
+
+@dataclass(frozen=True)
 class StoredView:
     revision: int
     record: dict[str, Any]
@@ -17,6 +23,7 @@ class StoredView:
     event: dict[str, Any] | None = None
     course: CourseDefinition | None = field(default=None, repr=False, compare=False)
     activity: tuple[datetime, ...] = field(default=(), repr=False)
+    milestones: Milestones = Milestones()
 
 
 @dataclass(frozen=True)

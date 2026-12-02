@@ -231,6 +231,7 @@
         "skipped",
         "remaining",
         "streak",
+        "badges",
         "objectives",
         "total",
         "complete",
@@ -268,6 +269,22 @@
             "longest_days": {
               "type": "integer",
               "minimum": 0
+            }
+          }
+        },
+        "badges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "enum": ["first-step", "module-complete", "course-complete", "streak-3", "streak-7"]
+              },
+              "label": {
+                "type": "string"
+              }
             }
           }
         },

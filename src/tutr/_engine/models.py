@@ -105,6 +105,14 @@ class Streak:
 
 
 @dataclass(frozen=True)
+class Badge:
+    id: Literal[
+        "first-step", "module-complete", "course-complete", "streak-3", "streak-7"
+    ]
+    label: str
+
+
+@dataclass(frozen=True)
 class Progress:
     passed: tuple[str, ...]
     skipped: tuple[str, ...]
@@ -114,6 +122,7 @@ class Progress:
     assurance: str
     remaining: tuple[str, ...] = ()
     streak: Streak = Streak()
+    badges: tuple[Badge, ...] = ()
 
 
 @dataclass(frozen=True)
