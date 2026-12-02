@@ -121,7 +121,7 @@ def render(
                     f"pass: {rubric.threshold} of {len(rubric.criteria)}\n\n"
                     + rubric.body
                 )
-        if position.step == "explain-back":
+        if position.step == "explain-back" and not terminal(record, lesson):
             # A failed judgement stays recorded, so the follow-up survives reopening.
             explained = record["lessons"].get(lesson.id, {}).get("explain")
             if explained is not None and not explained["passed"]:

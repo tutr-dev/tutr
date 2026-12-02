@@ -309,6 +309,18 @@ def test_failed_judgement_asks_for_a_focused_follow_up_until_one_passes(setup):
     assert "explain_retry" not in journey.session.view(audience="tutor").feedback
 
 
+def test_skipping_a_failed_explain_back_clears_its_follow_up(setup):
+    _, host, journey = setup
+    journey.finish_review()
+    journey.do(Advance())
+    host.met = 1
+    assert journey.do(ExplainBack(PRIVATE_ATTEMPT)).feedback["explain_retry"] is True
+    skipped = journey.do(Skip())
+    assert skipped.progress.complete
+    assert "explain_retry" not in skipped.feedback
+    assert "explain_retry" not in journey.session.view(audience="tutor").feedback
+
+
 def make_build(journey):
     journey.start()
     journey.do(Skip())
