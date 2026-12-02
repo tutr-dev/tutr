@@ -160,6 +160,34 @@ def test_learner_can_request_an_authored_hint_at_the_goal(cli):
     assert at(built) == ("write", "build")
 
 
+@pytest.mark.parametrize(("level", "kind"), [(1, "reteach"), (2, "worked-example")])
+def test_help_at_goal_without_authored_hints_orients_learner(cli, level, kind):
+    course = "minimal"
+    goal = cli.begin(course, "--project", "./starter", "--destination", "plan")
+    assert "Build" not in goal["content"]
+    for prior in range(1, level):
+        cli.ok(
+            *cli.advance(
+                course, "hint", f"help-{prior}", "--level", str(prior), *LEARNER
+            )
+        )
+    helped = cli.ok(
+        *cli.advance(course, "hint", f"help-{level}", "--level", str(level), *LEARNER)
+    )
+    assert at(helped) == at(goal) == ("intro", "goal")
+    assert helped["progress"] == goal["progress"]
+    assert helped["message"] == f"Gave help level {level} ({kind})."
+    assert "hint" not in helped["content"]
+    assert helped["content"]["Build"] == (
+        "Ask the learner what matters to them and discuss a manageable first step."
+    )
+    assert helped["advice"] == (
+        "Give a brief orientation from the goal and any build outline; "
+        "advancing needs the learner's reply."
+    )
+    assert "Build" not in Session.open(cli.workspace, course).view().content
+
+
 def test_minimal_course_completes_through_cli(cli, tmp_path):
     started = cli.begin("minimal", "--project", "./starter", "--destination", "plan")
     assert at(started) == ("intro", "goal")

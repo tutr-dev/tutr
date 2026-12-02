@@ -950,11 +950,19 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
             "Reteach from the lesson content and any quiz-reteach guidance, "
             f"then retry the same question; {LEARNER_REPLY}."
         )
-    if view.position.step == "goal" and view.help and view.help.kind == "hint":
-        return (
-            "Adapt the hint for the learner and wait until they are ready; "
-            "advancing needs the learner's reply."
+    help = view.help
+    if (
+        view.position.step == "goal"
+        and help is not None
+        and (help.lesson, help.snapshot, help.generation)
+        == (view.position.lesson, view.snapshot, view.generation)
+    ):
+        guidance = (
+            "Adapt the hint for the learner and wait until they are ready"
+            if help.hint
+            else "Give a brief orientation from the goal and any build outline"
         )
+        return f"{guidance}; advancing needs the learner's reply."
     return STEP_ADVICE[view.position.step]
 
 
