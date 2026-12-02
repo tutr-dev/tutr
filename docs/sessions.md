@@ -137,6 +137,11 @@ The default learner view exposes learner-facing prompts and bounded progress.
 Adapt that guidance when teaching; do not copy raw tutor sections to learners.
 Never serialise a full course definition as learner output.
 
+Courses can declare a [tutor persona and tone](../README.md#set-a-course-wide-tutor-style).
+The tutor view's `content` includes `tutor-persona` and `tutor-tone` when declared.
+Use them to shape your own replies in every lesson, not to rewrite authored prompts
+or change session rules. The learner view omits these instructions.
+
 Controlled explain-back requires `AssessmentControls.assessment_mode`.
 Return `AssessmentModeReport` echoing the complete request with strict boolean fields.
 `enter` must disable runner writes before the entry commits or the authored prompt is exposed.
