@@ -386,6 +386,36 @@ def test_cli_start_local_path_matches_add_then_start(
     assert capsys.readouterr() == second
 
 
+@pytest.mark.parametrize("nested_workspace", [False, True])
+def test_cli_start_resumes_when_workspace_is_inside_source(
+    source, nested_workspace, monkeypatch, capsys
+):
+    lesson = source / "intro" / "LESSON.md"
+    lesson.write_text(
+        lesson.read_text().replace(
+            "stage: understand", "stage: understand\nstarter: ./starter"
+        )
+    )
+    starter = lesson.parent / "starter"
+    starter.mkdir()
+    (starter / "welcome.txt").write_text("Welcome\n")
+    workspace = source / "work" if nested_workspace else source
+    workspace.mkdir(exist_ok=True)
+    monkeypatch.chdir(source)
+    command = ["start", ".", "--json"]
+    if nested_workspace:
+        command.extend(("--workspace", str(workspace)))
+
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["position"] == {"lesson": "intro", "step": "goal"}
+    assert (workspace / "welcome.txt").read_text() == "Welcome\n"
+    assert main(command) == 0
+    second = capsys.readouterr()
+    assert "Resuming" in second.err
+    assert json.loads(second.out)["revision"] == first["revision"]
+
+
 def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, capsys):
     remote, _, _ = git_remote
     monkeypatch.chdir(workspace)

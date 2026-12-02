@@ -90,6 +90,7 @@ tutr start ./course-folder
 Use `./` for a folder in the current directory: a bare argument is always an installed course name.
 The path is relative to where you run the command, even if you set `--workspace`.
 Starting again from the same unchanged folder reuses the installed course and resumes your session.
+If your workspace is the course folder or a folder inside it, Tutr resumes from the installed snapshot even after workspace files change.
 After installation, you can also start by name without the source folder.
 
 For a remote course, install and start by name from the same workspace:

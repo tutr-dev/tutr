@@ -22,7 +22,7 @@ from tutr._cli.envelope import (
 )
 from tutr._cli.host import CliHost, request_key
 from tutr._cli.registry import install_source
-from tutr._course.install import installed_pins
+from tutr._course.install import install_for_local_start, installed_pins
 from tutr._course.reader import is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr.course import (
@@ -569,7 +569,7 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
     if options.key is None:
         if ("/" in course or course in {".", ".."}) and not is_remote_source(course):
             try:
-                installed = host.install(course, workspace=workspace)
+                installed = install_for_local_start(course, workspace=workspace)
             except CourseError as error:
                 return refused(error, course=None)
             course = installed.course.summary["name"]
