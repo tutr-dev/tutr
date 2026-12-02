@@ -525,7 +525,7 @@ def test_hint_order_bounds_and_resume_never_create_attempts_or_ownership(setup):
     )
 
 
-def test_quiz_is_sequential_wrong_answer_does_not_block_or_earn_credit(setup):
+def test_quiz_is_sequential_and_retries_wrong_answers_without_credit(setup):
     workspace, _, journey = setup
     journey.start()
     journey.do(Skip())
@@ -542,8 +542,13 @@ def test_quiz_is_sequential_wrong_answer_does_not_block_or_earn_credit(setup):
     assert error.value.code == "invalid_action"
     wrong = journey.do(AnswerQuiz(question=0, answer=0))
     assert wrong.feedback["correct"] is False
-    assert "quiz-1" in wrong.content
-    assert "quiz-0" not in wrong.content
+    assert "quiz-1" not in wrong.content
+    assert "quiz-0" in wrong.content
+    with pytest.raises(CourseError) as blocked:
+        journey.do(Advance())
+    assert blocked.value.code == "invalid_action"
+    retried = journey.do(AnswerQuiz(question=0, answer=1))
+    assert "quiz-1" in retried.content
     right = journey.do(AnswerQuiz(question=1, answer=0))
     assert right.feedback["correct"] is True
     assert objectives(right) == ()

@@ -111,6 +111,7 @@ class QuizQuestion:
     options: tuple[str, ...] = field(repr=False)
     answer: int = field(repr=False)
     why: str = field(repr=False)
+    reteach: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

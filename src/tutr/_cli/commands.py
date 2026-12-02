@@ -802,6 +802,11 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
         return f"{course} is complete, so tell the learner; {NO_REPLY}."
     if view.position is None or legal == ("Advance",):
         return f"Advance to the next lesson of {course}; {NO_REPLY}."
+    if view.feedback.get("quiz_retry"):
+        return (
+            "Reteach from the lesson content and any quiz-reteach guidance, "
+            f"then retry the same question; {LEARNER_REPLY}."
+        )
     return STEP_ADVICE[view.position.step]
 
 

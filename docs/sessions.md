@@ -115,11 +115,15 @@ They reconstruct those outcomes from committed history after reopening.
 Retrying committed help recovers that outcome without advancing the help ladder.
 The selected authored hint is available only in the trusted tutor view for adaptation.
 
-After answering a quiz, `SessionView.quiz` reports correctness and whether to offer a revisit.
-After two wrong answers in the same lesson, it offers a revisit of the teaching.
-The trusted tutor view also receives the answered question's explanation.
-The learner view excludes that raw tutor explanation and future answer keys.
-The next question survives reopening a session or running another CLI command.
+After a wrong quiz answer, `SessionView.quiz` reports `revisit=True` and the same `quiz-N` stays current.
+Reteach from the lesson's `Goal` and, in the trusted tutor view, its `Build` when authored.
+The trusted tutor view also includes any `quiz-reteach` guidance; adapt it rather than quoting it.
+Then ask for a fresh learner answer with a new request key.
+The learner cannot leave review until they answer that question correctly.
+Once corrected, the next question is available and normal review actions return.
+The trusted tutor view also receives the answered question's `why` as `quiz-why`; don't give away the answer before retrying.
+The learner view excludes raw tutor guidance and answer keys.
+The next question and any pending reteach survive reopening a session or running another CLI command.
 Repeating the same request key and option replays the original feedback without advancing or counting another wrong answer.
 Changing the question, option or action under that key refuses with `request_conflict`.
 Quiz state is local delivery state in `.agents/records/COURSE/quiz.json`, beside the learning record.
@@ -129,6 +133,7 @@ It never enters the evidence journal, objective settlement or portable progress.
 Updates share the course writer lock and atomically replace the sidecar.
 After an interrupted write, retry the original key; it either accepts once or replays the accepted answer.
 Malformed state refuses with `recovery_required` and leaves learning evidence unchanged.
+Existing quiz histories retain their original feedback and delivery position.
 
 ## Keep audiences separate
 

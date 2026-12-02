@@ -43,7 +43,9 @@ def steps(lesson: LessonDefinition) -> tuple[str, ...]:
     )
 
 
-def legal(course: CourseDefinition, record: Mapping[str, Any]) -> tuple[str, ...]:
+def legal(
+    course: CourseDefinition, record: Mapping[str, Any], *, quiz_retry: bool = False
+) -> tuple[str, ...]:
     if record["generation"] == 0:
         return ("Start",)
     if course.project and record["project"] is None:
@@ -70,6 +72,8 @@ def legal(course: CourseDefinition, record: Mapping[str, Any]) -> tuple[str, ...
         result.append("RequestHint")
     if step == "review" and lesson.quiz:
         result.append("AnswerQuiz")
+        if quiz_retry:
+            return ("RequestHint", "AnswerQuiz")
     return tuple(result)
 
 
@@ -80,6 +84,7 @@ def render(
     help: HelpResult | None = None,
     quiz: QuizFeedback | None = None,
     quiz_index: int = 0,
+    quiz_retry: bool = False,
 ) -> SessionView:
     record = stored.record
     lesson = current_lesson(course, record)
@@ -130,6 +135,13 @@ def render(
             content[f"quiz-{quiz_index}"] = (
                 question.question + "\n" + "\n".join(question.options)
             )
+            if quiz_retry:
+                feedback["quiz_retry"] = True
+                if audience == "tutor":
+                    if "Build" in lesson.sections:
+                        content["Build"] = lesson.sections["Build"]
+                    if question.reteach is not None:
+                        content["quiz-reteach"] = question.reteach
     return SessionView(
         stored.revision,
         course.context,
@@ -137,7 +149,7 @@ def render(
         record["generation"],
         position,
         dict(content),
-        legal(course, record),
+        legal(course, record, quiz_retry=quiz_retry),
         _progress(course, record),
         dict(feedback),
         stored.findings,
