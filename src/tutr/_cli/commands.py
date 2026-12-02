@@ -957,7 +957,7 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
             "Reteach from the lesson content and any quiz-reteach guidance, "
             f"then retry the same question; {LEARNER_REPLY}."
         )
-    if view.feedback.get("explain_retry"):
+    if view.feedback.get("explain_retry") and "ExplainBack" in legal:
         return EXPLAIN_RETRY_ADVICE
     return STEP_ADVICE[view.position.step]
 

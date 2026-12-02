@@ -232,6 +232,9 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
         assert "without revealing the rubric" in envelope["advice"]
         assert envelope["advice"].endswith("this needs the learner's reply.")
         assert envelope["content"]["rubric"]
+    unattested = cli.ok("progress", "minimal")
+    assert "criterion it missed" not in unattested["advice"]
+    assert "--attest-no-edits" in unattested["advice"]
     answer = tmp_path / "explanation.txt"
     answer.write_text("Buying pots first means the herbs can be planted this week.")
     judged = cli.ok(
