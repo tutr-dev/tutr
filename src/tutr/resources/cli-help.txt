@@ -21,7 +21,7 @@ Create or validate a local course, or teach an installed course:
   tutr resume COURSE
       Show the current step with a progress summary, or recovery advice.
   tutr progress COURSE
-      Show lessons passed and skipped, objectives and assurance.
+      Show where you are, which lessons are left, and what you have evidenced.
   tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner]
       Take one step. VERB is choose-project (--project CHOICE
       [--destination DIR]), advance, skip, revise, put-call (--call ID),

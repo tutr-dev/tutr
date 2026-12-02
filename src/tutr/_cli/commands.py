@@ -350,7 +350,7 @@ def parser() -> Parser:
     readers: tuple[tuple[Mode, str], ...] = (
         ("next", "show the current step without changing it"),
         ("resume", "show the current step and a progress summary"),
-        ("progress", "show passed, skipped, objectives and assurance"),
+        ("progress", "show current position, lessons left and evidence"),
     )
     for mode, text in readers:
         reader = commands.add_parser(mode, parents=[common], help=text)
@@ -622,12 +622,12 @@ def show(
         f"{len(progress.passed)} of {progress.total} lessons passed, "
         f"{len(progress.skipped)} skipped"
     )
-    message = {
-        "next": f"{course} {where(view)}.",
-        "resume": f"Resuming {course}, which {where(view)}; {tally}.",
-        "progress": f"{course}: {tally}; {len(progress.objectives)} objectives "
-        f"evidenced, {progress.assurance} assurance.",
-    }[mode]
+    if mode == "progress":
+        message = progress_message(course, view, tally)
+    elif mode == "resume":
+        message = f"Resuming {course}, which {where(view)}; {tally}."
+    else:
+        message = f"{course} {where(view)}."
     return from_view(
         view,
         course=course,
@@ -636,6 +636,24 @@ def show(
         content=mode != "progress",
         progress=mode != "next",
         warnings=host_notices(host),
+    )
+
+
+def progress_message(course: str, view: SessionView, tally: str) -> str:
+    progress = view.progress
+    position = where(view)
+    if view.generation != 0:
+        if progress.complete:
+            position = "is complete"
+        elif (
+            view.position is not None and view.position.lesson not in progress.remaining
+        ):
+            position = f"is between lessons, after {view.position.lesson}"
+    remaining = ", ".join(progress.remaining) or "none"
+    return (
+        f"{course} {position}; {tally}, {len(progress.remaining)} left ({remaining}); "
+        f"{len(progress.objectives)} objectives evidenced, "
+        f"{progress.assurance} assurance."
     )
 
 
