@@ -19,6 +19,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr install SOURCE` | Installs a course from a Git URL or a configured registry name into the workspace. |
 | `tutr list` | Lists installed courses alphabetically, with their version, identity and pinned source. |
 | `tutr start COURSE` | Starts a course and shows the first lesson's goal, or resumes the existing session. |
+| `tutr start ./COURSE-FOLDER` | Installs a local course and starts it at the first goal, or resumes the existing session. |
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | On the learner's behalf, starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
@@ -80,7 +81,18 @@ to the envelope. Each entry contains `name`, `version` (or `null`),
 
 ### Starting a course
 
-From the same workspace, run:
+If you have a local course folder, install and start it in one command:
+
+```sh
+tutr start ./course-folder
+```
+
+Use `./` for a folder in the current directory: a bare argument is always an installed course name.
+The path is relative to where you run the command, even if you set `--workspace`.
+Starting again from the same unchanged folder reuses the installed course and resumes your session.
+After installation, you can also start by name without the source folder.
+
+For a remote course, install and start by name from the same workspace:
 
 ```sh
 tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'

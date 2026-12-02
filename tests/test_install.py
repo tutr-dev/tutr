@@ -349,6 +349,43 @@ def test_cli_list_reports_installed_pins_offline(git_remote, workspace, capsys):
     assert "git+" + url in output.err
 
 
+def test_cli_start_local_path_matches_add_then_start(
+    source, workspace, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(source.parent)
+    name = source.name
+    path = f"./{name}"
+    options = ["--workspace", str(workspace), "--json"]
+    assert main(["start", path, *options]) == 0
+    first = capsys.readouterr()
+    started = json.loads(first.out)
+    assert started["course"] == name
+    assert started["position"] == {"lesson": "intro", "step": "goal"}
+    assert started["content"]["Goal"] == "You can say what an agent tool is."
+    assert started["content"]["Goal"] in first.err
+
+    separate = tmp_path / "separate"
+    separate.mkdir()
+    separate_options = ["--workspace", str(separate), "--json"]
+    assert main(["course", "add", path, *separate_options]) == 0
+    capsys.readouterr()
+    assert main(["start", name, *separate_options]) == 0
+    assert capsys.readouterr() == first
+
+    assert main(["start", path, *options]) == 0
+    second = capsys.readouterr()
+    resumed = json.loads(second.out)
+    assert resumed["revision"] == started["revision"]
+    assert resumed["position"] == started["position"]
+    assert "Resuming" in second.err
+
+    (source / "assets/starter/agent.py").write_text("changed\n")
+    assert main(["start", path, *options]) == 3
+    assert json.loads(capsys.readouterr().out)["code"] == "pin_conflict"
+    assert main(["start", name, *options]) == 0
+    assert capsys.readouterr() == second
+
+
 def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, capsys):
     remote, _, _ = git_remote
     monkeypatch.chdir(workspace)
