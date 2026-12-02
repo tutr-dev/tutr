@@ -134,6 +134,32 @@ def test_course_tutor_style_carries_across_lessons_and_resume(cli):
     assert cli.ok("progress", course)["content"] == {}
 
 
+def test_learner_can_request_an_authored_hint_at_the_goal(cli):
+    course = "reusable-prompt"
+    cli.begin(course, "--project", "own")
+    cli.ok(*cli.advance(course, "skip", "skip-choose", *LEARNER))
+    goal = cli.ok(*cli.advance(course, "advance", "enter-write"))
+
+    assert at(goal) == ("write", "goal")
+    request = cli.advance(course, "hint", "goal-help", "--level", "1", *LEARNER)
+    helped = cli.ok(*request)
+    assert "hint" in goal["legal_actions"]
+    assert "hint" in goal["advice"]
+    assert "hint" not in goal["content"]
+    assert at(helped) == at(goal)
+    assert helped["progress"] == goal["progress"]
+    assert helped["content"]["hint"] == (
+        "Start from the last time you did this task by hand. "
+        "Write down what you asked for."
+    )
+    assert "Adapt the hint" in helped["advice"]
+    assert "hint" not in Session.open(cli.workspace, course).view().content
+
+    cli.refused("confirmation_required", *cli.advance(course, "advance", "leave-goal"))
+    built = cli.ok(*cli.advance(course, "advance", "leave-goal", *LEARNER))
+    assert at(built) == ("write", "build")
+
+
 def test_minimal_course_completes_through_cli(cli, tmp_path):
     started = cli.begin("minimal", "--project", "./starter", "--destination", "plan")
     assert at(started) == ("intro", "goal")

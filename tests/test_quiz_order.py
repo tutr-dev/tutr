@@ -162,8 +162,8 @@ def test_cli_waits_at_authored_goal_and_refuses_quiz_until_review(
     )
     assert view["content"]["Goal"] == "You can explain one everyday choice."
     assert view["advice"] == (
-        "State the goal as written, then wait for the learner to say they are ready "
-        "before advancing; this needs the learner's reply."
+        "State the goal as written and offer a brief orientation or use `hint` "
+        "if the learner asks for help; advancing needs the learner's reply."
     )
     for step in ("goal", "build"):
         assert view["position"]["step"] == step

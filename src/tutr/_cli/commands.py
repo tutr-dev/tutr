@@ -97,9 +97,8 @@ VALUE_OPTIONS = (
 )
 
 STEP_ADVICE = {
-    "goal": f"State the goal as written, then wait for the learner to say they are "
-    f"ready before advancing; "
-    f"{LEARNER_REPLY}.",
+    "goal": "State the goal as written and offer a brief orientation or use `hint` "
+    "if the learner asks for help; advancing needs the learner's reply.",
     "build": f"Guide the learner through the build, then advance when they have "
     f"finished; {LEARNER_REPLY}.",
     "calls": f"Put each call to the learner and record their own answer with "
@@ -950,6 +949,11 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
         return (
             "Reteach from the lesson content and any quiz-reteach guidance, "
             f"then retry the same question; {LEARNER_REPLY}."
+        )
+    if view.position.step == "goal" and view.help and view.help.kind == "hint":
+        return (
+            "Adapt the hint for the learner and wait until they are ready; "
+            "advancing needs the learner's reply."
         )
     return STEP_ADVICE[view.position.step]
 

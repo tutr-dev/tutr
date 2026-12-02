@@ -60,7 +60,7 @@ def legal(
     if step == "explain-back":
         result.append("ExplainBack")
         # Leaving assessment returns to review before any project edits.
-    if step in {"build", "calls", "check", "review"}:
+    if step in {"goal", "build", "calls", "check", "review"}:
         result.append("RequestHint")
     if step == "review" and lesson.quiz:
         result.append("AnswerQuiz")
