@@ -379,6 +379,56 @@ def test_malformed_tutr_feedback_hooks_refuse(course):
     refuses(course, "schema-feedback", "COURSE.md")
 
 
+@pytest.mark.parametrize(
+    "declaration",
+    ["null", "coach", "[]", "{}", "{persona: 123}", '{tone: "   "}', "{tone: null}"],
+)
+def test_malformed_tutor_style_refuses(course, declaration):
+    change(
+        course / "COURSE.md",
+        'spec: "0.1"\n',
+        f'spec: "0.1"\nmetadata: {{tutr: {{tutor: {declaration}}}}}\n',
+    )
+    refuses(course, "schema-tutor", "COURSE.md")
+
+
+def test_tutor_style_coexists_with_feedback(course):
+    change(
+        course / "COURSE.md",
+        'spec: "0.1"\n',
+        'spec: "0.1"\n'
+        "metadata:\n"
+        "  tutr:\n"
+        "    tutor: {persona: Writing coach, tone: Warm and plainspoken, future: []}\n"
+        "    feedback: {destination: https://example.com, ask: [rating]}\n",
+    )
+    opened = open_course(course)
+    assert opened.tutor_style.persona == "Writing coach"
+    assert opened.tutor_style.tone == "Warm and plainspoken"
+    assert opened.feedback.ask == ("rating",)
+    assert opened.metadata["tutr"]["tutor"] == {
+        "persona": "Writing coach",
+        "tone": "Warm and plainspoken",
+    }
+    assert any(
+        (warning.code, warning.path) == ("unknown-key", "COURSE.md")
+        for warning in opened.warnings
+    )
+    assert "Writing coach" not in repr(opened)
+    assert open_course(EXAMPLES / "minimal").tutor_style is None
+
+
+def test_course_can_declare_tone_without_persona(course):
+    change(
+        course / "COURSE.md",
+        'spec: "0.1"\n',
+        'spec: "0.1"\nmetadata: {tutr: {tutor: {tone: Warm}}}\n',
+    )
+    style = open_course(course).tutor_style
+    assert style.persona is None
+    assert style.tone == "Warm"
+
+
 def test_typed_fields_cannot_fall_back_to_reference(course):
     change(
         course / "learn/finish/LESSON.md",

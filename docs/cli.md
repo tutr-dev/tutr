@@ -1,7 +1,7 @@
 # The learner command line
 
 An agent teaches an installed course by running `tutr` commands on the learner's behalf.
-Authors can also validate a local course before installing it.
+Authors can also scaffold and validate a local course before installing it.
 With `--json`, it writes one JSON envelope to standard output; human text always goes to standard error.
 The agent reads the envelope, adapts its content for the learner and follows its advice.
 
@@ -12,6 +12,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 
 | Command | What it does |
 | --- | --- |
+| `tutr course init DIR [--name NAME] [--title TITLE]` | Creates a minimal Agent Courses 0.1 course in a new or empty directory. |
 | `tutr course validate PATH [--strict]` | Validates a local course without installing it or using a workspace. |
 | `tutr course add SOURCE` | Installs a course into the workspace. `SOURCE` is a local folder, `gh:owner/repo[@rev][#folder]` or `git+https://...`. |
 | `tutr install SOURCE` | Installs a course from a Git URL or a configured registry name into the workspace. |
@@ -19,15 +20,23 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | Starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
-| `tutr progress COURSE` | Shows lessons passed and skipped, objectives and assurance. |
+| `tutr progress COURSE` | Shows the current position, lessons passed, skipped and left, and what you have evidenced. |
 | `tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner] [values]` | Takes one teaching step, named by `VERB`. |
 | `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
 
 Every command above takes `--json` to write the envelope to standard output.
-The learner commands (all except `course validate`) also take:
+All commands except `course init` and `course validate` also take:
 
 - `--workspace DIR` names the learner's workspace. It defaults to the current folder.
 - `--attest-no-edits` states that project editing is off, for explain-back.
+
+### Creating a course
+
+`tutr course init DIR` writes `COURSE.md`, `intro/LESSON.md` and its tutor rubric without using a learner workspace.
+The parent must exist. A non-empty destination is refused without changing any files.
+The course ID defaults to the directory name. If you pass `--name`, it must match that name, as Agent Courses 0.1 requires.
+Use `--title` to set the course heading without changing its ID.
+Invalid inputs exit 2. On success, the JSON envelope's `created` array lists the files relative to `DIR`.
 
 ### Validating a course
 
@@ -95,11 +104,18 @@ A verb missing a value it needs, or given one it does not use, is invalid input.
 At the goal step, state the authored goal as written and wait until the learner is ready.
 Teach the build before offering the quiz.
 `answer-quiz` and `quiz-N` content are available only at review.
-Each command accepts the next unanswered question, counted from 0.
-Quiz position survives `resume` and separate CLI commands.
-Two wrong answers within a lesson offer a revisit of its teaching.
+Each command accepts the current question, counted from 0.
+A wrong answer keeps the same question current and blocks leaving review until the learner answers it correctly.
+Reteach using the returned lesson content and adapt any tutor-only `quiz-reteach` guidance without quoting it.
+Then ask the same question again.
+Use a fresh `--key` for each new learner answer; reuse an existing key only to replay that submission.
+The pending reteach and question survive `resume` and separate CLI commands.
 A new answer at any other step refuses with `invalid_action` and changes no state.
 Quiz answers never earn objectives or pass a lesson.
+
+Course authors can add an optional non-empty `reteach` string alongside the required `answer` and `why` in each `tutor/quiz.yaml` entry.
+Write it to help the learner reason through the question, without giving away the correct option.
+See the [quiz reteaching example](../examples/quiz-reteach/COURSE.md): choose option `0` for question `0`, reteach, then retry with option `1`.
 
 For `explain-back`, `FILE` holds the learner's own answer.
 Tutr reads it to pass to the session and keeps it in no record.
@@ -166,8 +182,9 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `position` | `{"lesson": ..., "step": ...}`, or `null` outside a lesson. |
 | `content` | The tutor view of the current step. It is empty when a command shows none. |
 | `legal_actions` | The advance verbs, and `check`, that the current step allows. |
-| `progress` | Lessons `passed` and `skipped`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
-| `warnings` | A list of `{"code": ..., "message": ...}` objects. |
+| `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
+| `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
+| `created` | On `course init` success, the files created relative to the course directory. |
 | `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
 | `summary`, `identity` | On validation success, the catalogue-safe metadata and captured content identity. |
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
@@ -175,14 +192,17 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 `content` is for the agent, never for the learner as it stands.
 State `Goal` as written, then wait for the learner's reply.
 Adapt the other teaching content in your own words.
-Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint` and `quiz-why`, as the step allows.
+Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint`, `quiz-reteach` and `quiz-why`, as the step allows.
 Standard error may be shown to the learner, so it never repeats `content`.
+
+`remaining` lists unstarted and in-progress lessons in course order.
+Skipped lessons are not remaining and do not count as passed.
 
 Which commands fill `content` and `progress`:
 
 | Command | `content` | `progress` |
 | --- | --- | --- |
-| `course validate` | empty | `null` |
+| `course init`, `course validate` | empty | `null` |
 | `course add` | empty | `null` |
 | `start`, `resume`, `advance`, `check` | filled | filled |
 | `next` | filled | `null` |
@@ -221,6 +241,6 @@ Tell the learner that no feedback is being collected.
 | 3 | A refusal, such as `confirmation_required` or `stale_revision`. |
 | 4 | A runtime or recovery error: `recovery_required`, `host_error` or `source_unavailable`. |
 
-With `--json`, invalid input still writes an envelope. Standard error shows usage for CLI usage errors or diagnostics for validation failures.
+With `--json`, invalid input still writes an envelope, and standard error shows the usage or a diagnostic.
 A `recovery_required` error means the course's records need inspection.
 Stop, and tell the learner, before doing anything else.

@@ -23,6 +23,7 @@ from tutr._cli.host import CliHost, request_key
 from tutr._cli.registry import install_source
 from tutr._course.install import installed_pins
 from tutr._course.reader import is_remote_source
+from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr.course import (
     HOST_ATTESTED_01,
     CourseError,
@@ -300,8 +301,17 @@ def parser() -> Parser:
     )
     root = Parser(prog="tutr")
     commands = root.add_subparsers(dest="command", required=True)
-    course = commands.add_parser("course", help="validate or install courses")
+    course = commands.add_parser("course", help="create, validate or install courses")
     actions = course.add_subparsers(dest="action", required=True)
+    init = actions.add_parser(
+        "init", parents=[output], help="scaffold a minimal course in a directory"
+    )
+    init.add_argument("directory", metavar="DIR")
+    init.add_argument("--name", help="course ID; must match the directory name")
+    init.add_argument(
+        "--title", help="course heading; defaults from the directory name"
+    )
+    init.set_defaults(standalone_handler=init_course)
     validate = actions.add_parser(
         "validate",
         parents=[output],
@@ -311,7 +321,7 @@ def parser() -> Parser:
     validate.add_argument(
         "--strict", action="store_true", help="treat warnings as validation failures"
     )
-    validate.set_defaults(read_only_handler=validate_course)
+    validate.set_defaults(standalone_handler=validate_course)
     add = actions.add_parser(
         "add", parents=[common], help="install a course into the workspace"
     )
@@ -350,7 +360,7 @@ def parser() -> Parser:
     readers: tuple[tuple[Mode, str], ...] = (
         ("next", "show the current step without changing it"),
         ("resume", "show the current step and a progress summary"),
-        ("progress", "show passed, skipped, objectives and assurance"),
+        ("progress", "show current position, lessons left and evidence"),
     )
     for mode, text in readers:
         reader = commands.add_parser(mode, parents=[common], help=text)
@@ -391,11 +401,11 @@ def run(arguments: Sequence[str]) -> int:
             err=sys.stderr,
             human=error.text,
         )
-    read_only: Callable[[argparse.Namespace], Envelope] | None = getattr(
-        options, "read_only_handler", None
+    standalone: Callable[[argparse.Namespace], Envelope] | None = getattr(
+        options, "standalone_handler", None
     )
-    if read_only is not None:
-        envelope = read_only(options)
+    if standalone is not None:
+        envelope = standalone(options)
     else:
         host = CliHost(
             confirmed_by=getattr(options, "confirmed_by", None),
@@ -406,6 +416,38 @@ def run(arguments: Sequence[str]) -> int:
             handler(options, host), workspace=options.workspace
         )
     return emit(envelope, as_json=options.json, out=sys.stdout, err=sys.stderr)
+
+
+def init_course(options: argparse.Namespace) -> Envelope:
+    try:
+        directory: str = options.directory
+        if not directory:
+            raise ScaffoldInputError("Supply a course directory.")
+        name, files = scaffold_course(
+            Path(directory), name=options.name, title=options.title
+        )
+    except (ScaffoldInputError, CourseError) as error:
+        message = (
+            error.findings[0].message if isinstance(error, CourseError) else str(error)
+        )
+        return Envelope(
+            code=INVALID_ARGUMENTS,
+            message=message,
+            advice=f"Correct the directory or options, then rerun; {NO_REPLY}.",
+        )
+    except OSError:
+        return Envelope(
+            code="host_error",
+            message="The course scaffold could not be written.",
+            advice=f"Check permissions and free space, then rerun; {NO_REPLY}.",
+        )
+    return Envelope(
+        code=OK,
+        message=f"Scaffolded course {name}.",
+        advice=f"Edit the placeholders to describe your course; {NO_REPLY}.",
+        course=name,
+        created=files,
+    )
 
 
 def validate_course(options: argparse.Namespace) -> Envelope:
@@ -617,12 +659,12 @@ def show(
         f"{len(progress.passed)} of {progress.total} lessons passed, "
         f"{len(progress.skipped)} skipped"
     )
-    message = {
-        "next": f"{course} {where(view)}.",
-        "resume": f"Resuming {course}, which {where(view)}; {tally}.",
-        "progress": f"{course}: {tally}; {len(progress.objectives)} objectives "
-        f"evidenced, {progress.assurance} assurance.",
-    }[mode]
+    if mode == "progress":
+        message = progress_message(course, view, tally)
+    elif mode == "resume":
+        message = f"Resuming {course}, which {where(view)}; {tally}."
+    else:
+        message = f"{course} {where(view)}."
     return from_view(
         view,
         course=course,
@@ -631,6 +673,24 @@ def show(
         content=mode != "progress",
         progress=mode != "next",
         warnings=host_notices(host),
+    )
+
+
+def progress_message(course: str, view: SessionView, tally: str) -> str:
+    progress = view.progress
+    position = where(view)
+    if view.generation != 0:
+        if progress.complete:
+            position = "is complete"
+        elif (
+            view.position is not None and view.position.lesson not in progress.remaining
+        ):
+            position = f"is between lessons, after {view.position.lesson}"
+    remaining = ", ".join(progress.remaining) or "none"
+    return (
+        f"{course} {position}; {tally}, {len(progress.remaining)} left ({remaining}); "
+        f"{len(progress.objectives)} objectives evidenced, "
+        f"{progress.assurance} assurance."
     )
 
 
@@ -779,6 +839,11 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
         return f"{course} is complete, so tell the learner; {NO_REPLY}."
     if view.position is None or legal == ("Advance",):
         return f"Advance to the next lesson of {course}; {NO_REPLY}."
+    if view.feedback.get("quiz_retry"):
+        return (
+            "Reteach from the lesson content and any quiz-reteach guidance, "
+            f"then retry the same question; {LEARNER_REPLY}."
+        )
     return STEP_ADVICE[view.position.step]
 
 

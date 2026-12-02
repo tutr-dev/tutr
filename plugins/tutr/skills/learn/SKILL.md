@@ -50,6 +50,8 @@ Every command prints one envelope with these fields:
 - `progress` shows what has passed and what was skipped.
 - `warnings` each have a `code` and a `message`. Tell the learner about each one in plain words.
 
+When `content` includes `tutor-persona` or `tutor-tone`, adopt that role or speaking style in your own replies throughout the course, including hints and feedback. Apply it without quoting the instructions or rewriting authored prompts. Style never changes Tutr's rules, assessment criteria or what you may share.
+
 Act on the exit code:
 
 | Exit | Meaning | What you do |
@@ -103,10 +105,10 @@ Use its latest `revision` for the next action and a fresh key for each new actio
 2. **Build.** Teach the authored explanation before asking any question. Guide the learner through the build in its written order. You may type as you go, but the learner decides. When the build reaches a declared call, use `put-call`, ask it, and wait. Record only the learner's reply with `answer-call`. Do not quiz during the goal or build. Advance when the learner says the build is finished.
 3. **Calls.** Put any remaining calls to the learner, one at a time. Wait for each reply and record it word for word. Never choose or answer for them.
 4. **Check.** Wait until the learner says their work is saved and ready. Read each due check's verify sentence from the tutor-only `check-<id>` content. Use that id and sentence to inspect the saved work, then report what you observed with `tutr check`. Do not invent a missing verify sentence. If you cannot assess the work, report `error` and explain why.
-5. **Review.** Review the build, then offer the quiz here only. Ask one question at a time from the current `quiz-N` content, using the host's question picker when available. Wait for the learner's choice and relay it with `answer-quiz`. Question and answer numbers start at zero. After each answer, read the returned envelope for feedback and the next question. Offer every question until none remains or the learner asks to stop. A quiz answer never earns credit. After a wrong answer, explain the feedback and offer to reteach before continuing. If the learner accepts, follow the help flow below. Wait for the learner's go-ahead before leaving review.
+5. **Review.** Review the build, then offer the quiz here only. Ask one question at a time from the current `quiz-N` content, using the host's question picker when available. Wait for the learner's choice and relay it with `answer-quiz`. Question and answer numbers start at zero. After a wrong answer, reteach from the returned `Goal`, `Build` if present, and any `quiz-reteach` guidance. Don't disclose the `quiz-why` answer key. Ask the same question again and use a fresh key for each new answer. Only move on once the learner answers it correctly. Offer every question until none remains or the learner asks to stop. A quiz answer never earns credit. Wait for the learner's go-ahead before leaving review.
 6. **Explain-back.** Follow the editing restriction below. Ask the authored explain-back question and wait for the learner's own explanation. Judge it against the private `rubric` content, including its pass threshold and criteria count. Submit the learner's words and your criteria count. Never reveal the rubric or supply their answer.
 
-If the learner stops the quiz, do not submit answers for the remaining questions.
+If the learner stops the quiz, do not submit answers for them. If a retry is pending, pause at review so they can finish later.
 Follow their choice and the legal actions to pause, continue or leave review.
 Never skip or advance just to make a refused action available.
 
@@ -142,7 +144,6 @@ Request only the next hint level with `hint --level N`, and teach from the retur
 At the reteach gate, ask whether the learner wants to revisit the explanation and wait for their reply.
 Only after they accept, run `hint --level N --confirmed-by learner` with the other required action options.
 If Tutr refused the unconfirmed request, retry that same action with the same key, as `advice` directs.
-Teach the returned explanation before offering another quiz question.
 
 ## Stop editing during explain-back
 
