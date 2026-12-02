@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tutr.cli import main
 from tutr.course import (
     CourseError,
     install_course,
@@ -268,6 +269,45 @@ def git_remote(source, tmp_path, monkeypatch):
 @pytest.fixture
 def git_project_remote(source, tmp_path, monkeypatch):
     return make_git_remote(source, tmp_path, monkeypatch, project=True)
+
+
+@pytest.mark.parametrize("by_name", [False, True])
+def test_cli_install_by_url_or_registry_name(
+    by_name, git_remote, workspace, tmp_path, monkeypatch, capsys
+):
+    remote, commit, _ = git_remote
+    url = "https://example.invalid/courses.git#starter-extension"
+    registry = tmp_path / "registry.json"
+    registry.write_text(json.dumps({"starter": url}))
+    monkeypatch.setenv("TUTR_COURSE_REGISTRY", str(registry))
+    assert (
+        main(
+            [
+                "install",
+                "starter" if by_name else url,
+                "--workspace",
+                str(workspace),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["course"] == "starter-extension"
+    shutil.rmtree(remote)
+    installed = open_installed_course("starter-extension", workspace=workspace)
+    assert (installed.snapshot / "COURSE.md").is_file()
+    lock = json.loads((workspace / ".agents/courses.lock").read_text())
+    assert lock["courses"][0]["commit"] == commit
+    assert lock["courses"][0]["source"] == "git+" + url
+
+
+def test_cli_install_refuses_unknown_registry_name(workspace, monkeypatch, capsys):
+    monkeypatch.delenv("TUTR_COURSE_REGISTRY", raising=False)
+    assert main(["install", "missing", "--workspace", str(workspace), "--json"]) == 3
+    result = json.loads(capsys.readouterr().out)
+    assert result["code"] == "invalid_source"
+    assert "TUTR_COURSE_REGISTRY" in result["message"]
+    assert list(workspace.iterdir()) == []
 
 
 def test_git_course_records_one_commit_and_reuses_snapshot(git_remote, workspace):
