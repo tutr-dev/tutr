@@ -148,6 +148,7 @@ Tutr reads it to pass to the session and keeps it in no record.
 An explanation that does not pass keeps explain-back current, and `advice` asks for a focused follow-up.
 Pick one rubric criterion the answer missed, say what it already got right, and ask one question about that criterion.
 Do not reveal the rubric.
+If the earlier explanation is not in the conversation, for example after `resume` in a new chat, ask the explain-back question again instead.
 Then submit the learner's whole revised explanation with a fresh `--key`.
 The follow-up advice survives `resume`.
 

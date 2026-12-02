@@ -227,7 +227,8 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
     assert at(failed) == ("finish", "explain-back")
     resumed = cli.ok("resume", "minimal", *ATTEST)
     for envelope in (failed, resumed):
-        assert "one rubric criterion it missed" in envelope["advice"]
+        assert "rubric criterion it missed" in envelope["advice"]
+        assert "ask the explain-back question again instead" in envelope["advice"]
         assert "one focused question" in envelope["advice"]
         assert "without revealing the rubric" in envelope["advice"]
         assert envelope["advice"].endswith("this needs the learner's reply.")
