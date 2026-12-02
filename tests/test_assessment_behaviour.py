@@ -212,6 +212,21 @@ def assert_no_private_records(workspace):
         assert secret not in projection.read_text()
 
 
+def test_native_failed_observation_detail_survives_reopen_for_tutor_only(native):
+    workspace, _, _, _, host, journey = native
+    reach_check(journey)
+    detail = "One name is unclear."
+    host.observation_callback = lambda request: ObservationResult(
+        request, "fail", detail=detail
+    )
+    reported = journey.do(RunCheck("agent-readable"))
+    assert "observed-agent-readable" not in reported.content
+    session = Session.open(workspace, "quickstart")
+    assert session.view(audience="tutor").content["observed-agent-readable"] == detail
+    progress = workspace / ".agents/courses/quickstart/progress.json"
+    assert detail not in progress.read_text()
+
+
 def test_native_observation_reads_only_selected_literal_file(native):
     workspace, _, _, project, host, journey = native
     reach_check(journey)
