@@ -230,6 +230,7 @@
         "passed",
         "skipped",
         "remaining",
+        "streak",
         "objectives",
         "total",
         "complete",
@@ -253,6 +254,21 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "streak": {
+          "type": "object",
+          "required": ["current_days", "longest_days"],
+          "additionalProperties": false,
+          "properties": {
+            "current_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "longest_days": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         },
         "objectives": {

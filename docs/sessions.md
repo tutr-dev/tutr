@@ -35,6 +35,12 @@ It reads without advancing the lesson.
 Use `view.position` to see the recorded lesson and step, and
 `view.progress.remaining` for unstarted and in-progress lesson IDs in course order.
 Skipped lessons are listed separately and are not counted as passed or remaining.
+Read `view.progress.streak.current_days` and `longest_days` for consecutive
+calendar days with a committed forward teaching step or a passed lesson.
+A streak remains current if its last active day is today or yesterday.
+The default is the machine's local timezone; pass `timezone=ZoneInfo("Europe/Paris")`
+(from `zoneinfo`) to use a specific timezone and an aware `now` to evaluate at a fixed time.
+Activity follows the installed course across upgrades and reads do not add activity.
 
 The example provides no host services.
 Actions needing learner input or evidence refuse with `unsupported_capability` until those services are supplied.

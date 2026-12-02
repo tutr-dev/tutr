@@ -99,6 +99,12 @@ class ObjectiveProgress:
 
 
 @dataclass(frozen=True)
+class Streak:
+    current_days: int = 0
+    longest_days: int = 0
+
+
+@dataclass(frozen=True)
 class Progress:
     passed: tuple[str, ...]
     skipped: tuple[str, ...]
@@ -107,6 +113,7 @@ class Progress:
     complete: bool
     assurance: str
     remaining: tuple[str, ...] = ()
+    streak: Streak = Streak()
 
 
 @dataclass(frozen=True)

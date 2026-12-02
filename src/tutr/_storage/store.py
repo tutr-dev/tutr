@@ -836,6 +836,7 @@ class CourseStore:
             tuple(self._findings),
             deepcopy(event),
             course=replay.course,
+            activity=tuple(replay.activity),
         )
 
     def _commit(

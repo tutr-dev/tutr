@@ -1,6 +1,7 @@
 """Small internal values shared by persistence and replay."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal, NoReturn
 
 from tutr.course import CourseDefinition, CourseError, Finding
@@ -15,6 +16,7 @@ class StoredView:
     findings: tuple[Finding, ...] = ()
     event: dict[str, Any] | None = None
     course: CourseDefinition | None = field(default=None, repr=False, compare=False)
+    activity: tuple[datetime, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)

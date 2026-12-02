@@ -28,6 +28,7 @@ def check_package(consumer):
         "jsonschema",
         "referencing",
         "filelock",
+        "tzdata",
     }
     assert installed["extras"] == []
     distributions = {
@@ -41,6 +42,7 @@ def check_package(consumer):
         "jsonschema",
         "referencing",
         "filelock",
+        "tzdata",
     } <= distributions
     assert "tutr" not in distributions
     assert not distributions.intersection(
