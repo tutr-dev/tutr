@@ -1,6 +1,6 @@
 # Tutr
 
-Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains Tutr SDK `0.1.0`, distributed as `tutr-dev`. It reads Agent Courses 0.1 folders, pins local and Git sources, prepares editable projects and provides durable teaching sessions with permission-backed command checks, bounded observations and controlled explain-back. Use the [`tutr` CLI](docs/cli.md) to validate local courses, install and list courses, and start or drive learner sessions. Host qualification remains unfinished.
+Tutr aims to turn any agent harness into a one-to-one tutor. This repository contains Tutr SDK `0.1.0`, distributed as `tutr-dev`. It reads Agent Courses 0.1 folders, pins local and Git sources, prepares editable projects and provides durable teaching sessions with permission-backed command checks, bounded observations and controlled explain-back. Use the [`tutr` CLI](docs/cli.md) to scaffold and validate local courses, install and list courses, and start or drive learner sessions. Host qualification remains unfinished.
 
 ## Install the SDK
 
@@ -86,6 +86,25 @@ The [bundled provenance](src/tutr/resources/contracts/0.1/PROVENANCE.json) recor
 The data ships under the [Apache-2.0 licence](LICENSE).
 Tutr-owned identity vectors and pinned Agent Courses 0.1 examples test the implementation independently.
 
+### Set a course-wide tutor style
+
+Add `metadata.tutr.tutor` to the YAML frontmatter of `COURSE.md`, as in the
+[reusable prompt example](examples/reusable-prompt/COURSE.md):
+
+```yaml
+metadata:
+  tutr:
+    tutor:
+      persona: A writing coach who helps learners sharpen their own ideas.
+      tone: Warm, plainspoken and concise.
+```
+
+Declare either or both fields as non-blank text. `persona` describes the role
+the tutor adopts; `tone` describes how it speaks. This optional Tutr extension
+applies throughout the course, not just to one lesson. It guides the tutor's
+replies without changing authored prompts or assessment rules. Courses without
+it keep the tutor's normal style.
+
 ## Install and prepare a course
 
 From this checkout, use the [small example course](examples/minimal/COURSE.md):
@@ -154,7 +173,7 @@ Installation currently supports local POSIX filesystems on macOS and Linux; netw
 
 ## Teaching sessions
 
-Use the [session SDK guide](docs/sessions.md) for typed actions, host reporting services, learner gates, truthful progress and recovery. The engine uses the same retained courses and durable records. The [command-check adapter](docs/commands.md) uses supplied native permission and execution services. Native observation and assessment controls are supplied through `HostServices.observations` and `HostServices.assessment_controls`. Their guarantees remain honest host assertions. The shell has no teaching commands yet.
+Use the [session SDK guide](docs/sessions.md) for typed actions, host reporting services, learner gates, truthful progress and recovery. The engine uses the same retained courses and durable records. The [command-check adapter](docs/commands.md) uses supplied native permission and execution services. Native observation and assessment controls are supplied through `HostServices.observations` and `HostServices.assessment_controls`. Their guarantees remain honest host assertions. Run `tutr progress COURSE` to see where you are and what is left, or see the [learner CLI guide](docs/cli.md).
 
 ## Strategy
 

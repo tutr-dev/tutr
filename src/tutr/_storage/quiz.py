@@ -20,10 +20,15 @@ class QuizAttempt:
     answer: int
     correct: bool
     revisit: bool
+    legacy: bool = False
 
     @property
     def context(self) -> tuple[str, int, str]:
         return self.snapshot, self.generation, self.lesson
+
+    @property
+    def advances(self) -> bool:
+        return self.legacy or self.correct
 
 
 def context(stored: StoredView) -> tuple[str, int, str] | None:
@@ -33,32 +38,41 @@ def context(stored: StoredView) -> tuple[str, int, str] | None:
     return stored.record["snapshot"], stored.record["generation"], position["lesson"]
 
 
+def delivery(attempts: list[QuizAttempt], stored: StoredView) -> tuple[int, bool]:
+    active = context(stored)
+    current = [item for item in attempts if item.context == active]
+    retry = bool(current) and not current[-1].advances
+    return sum(item.advances for item in current), retry
+
+
 def read_attempts(path: Path) -> list[QuizAttempt]:
     """Fail closed on damage rather than silently repeating accepted questions."""
     if not path.exists():
         return []
     data = json_object(path)
-    if set(data) != {"version", "attempts"} or type(data["version"]) is not int:
+    version = data.get("version")
+    raw_attempts = data.get("attempts")
+    if type(version) is not int or not isinstance(raw_attempts, list):
         refuse("recovery_required", "Quiz delivery state is malformed.")
-    if data["version"] != 1 or not isinstance(data["attempts"], list):
+    values = cast(list[Any], raw_attempts)
+    if version == 1 and set(data) == {"version", "attempts"}:
+        legacy_count = len(values)
+    elif version == 2 and set(data) == {"version", "attempts", "legacy_count"}:
+        legacy_count = data["legacy_count"]
+        if type(legacy_count) is not int or not 0 <= legacy_count < len(values):
+            refuse("recovery_required", "Quiz delivery state is malformed.")
+    else:
         refuse("recovery_required", "Quiz delivery state is malformed.")
     attempts: list[QuizAttempt] = []
     keys: set[str] = set()
-    for value in cast(list[Any], data["attempts"]):
-        attempt = _attempt(value)
-        earlier = [item for item in attempts if item.context == attempt.context]
-        if (
-            attempt.key in keys
-            or (
-                attempts
-                and (
-                    attempt.revision < attempts[-1].revision
-                    or attempt.event_count < attempts[-1].event_count
-                )
+    for index, value in enumerate(values):
+        attempt = _attempt(value, legacy=index < legacy_count)
+        if attempt.key in keys or (
+            attempts
+            and (
+                attempt.revision < attempts[-1].revision
+                or attempt.event_count < attempts[-1].event_count
             )
-            or attempt.question != len(earlier)
-            or attempt.revisit
-            != (sum(not item.correct for item in earlier) + (not attempt.correct) >= 2)
         ):
             refuse("recovery_required", "Quiz delivery state is inconsistent.")
         keys.add(attempt.key)
@@ -66,7 +80,7 @@ def read_attempts(path: Path) -> list[QuizAttempt]:
     return attempts
 
 
-def _attempt(value: Any) -> QuizAttempt:
+def _attempt(value: Any, *, legacy: bool) -> QuizAttempt:
     from tutr._storage.store import KEY
 
     fields = {
@@ -99,10 +113,21 @@ def _attempt(value: Any) -> QuizAttempt:
         or any(type(value[name]) is not bool for name in ("correct", "revisit"))
     ):
         refuse("recovery_required", "Quiz delivery state is malformed.")
-    return QuizAttempt(**value)
+    return QuizAttempt(**value, legacy=legacy)
 
 
 def write_attempts(path: Path, attempts: list[QuizAttempt], *, root: Path) -> None:
+    values: list[dict[str, Any]] = []
+    for attempt in attempts:
+        value = asdict(attempt)
+        del value["legacy"]
+        values.append(value)
     atomic_json(
-        path, {"version": 1, "attempts": [asdict(item) for item in attempts]}, root=root
+        path,
+        {
+            "version": 2,
+            "legacy_count": sum(item.legacy for item in attempts),
+            "attempts": values,
+        },
+        root=root,
     )

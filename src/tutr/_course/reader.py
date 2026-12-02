@@ -16,7 +16,7 @@ from tutr._course.declarations import (
     unique,
 )
 from tutr._course.identity import Entry, identity, refuse, snapshot
-from tutr._course.metadata import feedback_metadata
+from tutr._course.metadata import course_metadata
 from tutr._course.parse import (
     Document,
     Tree,
@@ -312,7 +312,9 @@ def read_entries(
                     "A local project source must be a directory.",
                 )
             validate_subtree(tree, resolved, "COURSE.md", "req-project-source")
-    metadata, feedback, metadata_warnings = feedback_metadata(meta.get("metadata", {}))
+    metadata, feedback, style, metadata_warnings = course_metadata(
+        meta.get("metadata", {})
+    )
     warnings.extend(metadata_warnings)
     summary = MappingProxyType(
         {
@@ -340,4 +342,5 @@ def read_entries(
         warnings=tuple(warnings),
         context=selected,
         phases=phases,
+        tutor_style=style,
     )

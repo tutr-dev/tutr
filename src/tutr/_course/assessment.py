@@ -103,5 +103,10 @@ def quiz_for(doc: Document, path: str, tree: Tree) -> tuple[QuizQuestion, ...]:
                 key_path,
                 "Quiz key needs an in-range integer answer and a reason.",
             )
-        result.append(QuizQuestion(question, tuple(options), position, why))
+        reteach = answer_map.get("reteach")
+        if "reteach" in answer_map and (
+            not isinstance(reteach, str) or not reteach.strip()
+        ):
+            refuse("req-quiz", key_path, "Quiz reteach needs non-empty text.")
+        result.append(QuizQuestion(question, tuple(options), position, why, reteach))
     return tuple(result)

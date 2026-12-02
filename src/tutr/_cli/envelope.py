@@ -74,6 +74,7 @@ class Envelope:
     identity: str | None = None
     invalid_input: bool = False
     courses: tuple[InstalledPin, ...] | None = None
+    created: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -103,6 +104,8 @@ class Envelope:
             "warnings": [notice_json(item) for item in self.warnings],
             "advice": self.advice,
         }
+        if self.created:
+            value["created"] = list(self.created)
         if self.findings is not None:
             value["findings"] = [notice_json(item) for item in self.findings]
         if self.summary is not None:
@@ -153,6 +156,7 @@ def progress_json(progress: Progress) -> dict[str, Any]:
     return {
         "passed": list(progress.passed),
         "skipped": list(progress.skipped),
+        "remaining": list(progress.remaining),
         "objectives": [
             {
                 "id": item.id,
@@ -215,7 +219,8 @@ def emit(
         )
         details = envelope.warnings if envelope.findings is None else envelope.findings
         cautions = "".join(f"{notice_text(item)}\n" for item in details)
-        human = f"{lead}\n{cautions}{envelope.advice}\n"
+        created = "".join(f"Created {path}\n" for path in envelope.created)
+        human = f"{lead}\n{created}{cautions}{envelope.advice}\n"
     err.write(human)
     if as_json:
         out.write(json.dumps(envelope.to_json()) + "\n")
