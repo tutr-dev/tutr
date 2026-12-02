@@ -145,6 +145,11 @@ See the [quiz reteaching example](../examples/quiz-reteach/COURSE.md): choose op
 For `explain-back`, `FILE` holds the learner's own answer.
 Tutr reads it to pass to the session and keeps it in no record.
 `--met` and `--of` are the rubric criteria the agent judged met, and the criteria in all.
+An explanation that does not pass keeps explain-back current, and `advice` asks for a focused follow-up.
+Pick one rubric criterion the answer missed, say what it already got right, and ask one question about that criterion.
+Do not reveal the rubric.
+Then submit the learner's whole revised explanation with a fresh `--key`.
+The follow-up advice survives `resume`.
 
 Entering a lesson with `tutr start` or the `advance` verb copies that lesson's starter files into the project.
 It never overwrites a file.

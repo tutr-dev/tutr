@@ -207,6 +207,31 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
     assert "explain-back" in explaining["legal_actions"]
     assert explaining["content"]["Explain back"]
     assert "host_attested" in warnings(explaining)
+    vague = tmp_path / "vague.txt"
+    vague.write_text("Pots are good.")
+    failed = cli.ok(
+        *cli.advance(
+            "minimal",
+            "explain-back",
+            "vague-explanation",
+            "--submission",
+            vague,
+            "--met",
+            "0",
+            "--of",
+            "1",
+            *ATTEST,
+        )
+    )
+    assert "0 of 1 criteria met, which did not pass" in failed["message"]
+    assert at(failed) == ("finish", "explain-back")
+    resumed = cli.ok("resume", "minimal", *ATTEST)
+    for envelope in (failed, resumed):
+        assert "one rubric criterion it missed" in envelope["advice"]
+        assert "one focused question" in envelope["advice"]
+        assert "without revealing the rubric" in envelope["advice"]
+        assert envelope["advice"].endswith("this needs the learner's reply.")
+        assert envelope["content"]["rubric"]
     answer = tmp_path / "explanation.txt"
     answer.write_text("Buying pots first means the herbs can be planted this week.")
     judged = cli.ok(
@@ -223,7 +248,8 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
             *ATTEST,
         )
     )
-    assert judged["revision"] == explaining["revision"] + 1
+    assert judged["revision"] == failed["revision"] + 1
+    assert "criterion it missed" not in judged["advice"]
     cli.ok(*cli.advance("minimal", "advance", "finish-done", *ATTEST))
 
     progress = cli.progress("minimal")
