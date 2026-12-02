@@ -68,7 +68,11 @@ class Envelope:
     content: Mapping[str, str] = field(default_factory=dict[str, str])
     legal_actions: tuple[str, ...] = ()
     progress: Mapping[str, Any] | None = None
-    warnings: tuple[Notice, ...] = ()
+    warnings: tuple[Notice | Finding, ...] = ()
+    findings: tuple[Finding, ...] | None = None
+    summary: Mapping[str, str] | None = None
+    identity: str | None = None
+    invalid_input: bool = False
     courses: tuple[InstalledPin, ...] | None = None
 
     @property
@@ -79,12 +83,12 @@ class Envelope:
     def exit_code(self) -> int:
         if self.ok:
             return EXIT_OK
-        if self.code == INVALID_ARGUMENTS:
+        if self.code == INVALID_ARGUMENTS or self.invalid_input:
             return EXIT_INVALID
         return EXIT_RUNTIME if self.code in RUNTIME_CODES else EXIT_REFUSED
 
     def to_json(self) -> dict[str, Any]:
-        result: dict[str, Any] = {
+        value: dict[str, Any] = {
             "tutr": VERSION,
             "ok": self.ok,
             "code": self.code,
@@ -96,14 +100,31 @@ class Envelope:
             "content": dict(self.content),
             "legal_actions": list(self.legal_actions),
             "progress": None if self.progress is None else dict(self.progress),
-            "warnings": [
-                {"code": item.code, "message": item.message} for item in self.warnings
-            ],
+            "warnings": [notice_json(item) for item in self.warnings],
             "advice": self.advice,
         }
+        if self.findings is not None:
+            value["findings"] = [notice_json(item) for item in self.findings]
+        if self.summary is not None:
+            value["summary"] = dict(self.summary)
+        if self.identity is not None:
+            value["identity"] = self.identity
         if self.courses is not None:
-            result["courses"] = list(self.courses)
-        return result
+            value["courses"] = list(self.courses)
+        return value
+
+
+def notice_json(item: Notice | Finding) -> dict[str, str]:
+    value = {"code": item.code, "message": item.message}
+    if isinstance(item, Finding):
+        value["path"] = item.path
+    return value
+
+
+def notice_text(item: Notice | Finding) -> str:
+    if isinstance(item, Finding):
+        return f"{item.path}: {item.code}: {item.message}"
+    return item.message
 
 
 def notices(findings: Sequence[Finding]) -> tuple[Notice, ...]:
@@ -192,7 +213,8 @@ def emit(
             if envelope.ok
             else f"tutr: {envelope.code}: {envelope.message}"
         )
-        cautions = "".join(f"{item.message}\n" for item in envelope.warnings)
+        details = envelope.warnings if envelope.findings is None else envelope.findings
+        cautions = "".join(f"{notice_text(item)}\n" for item in details)
         human = f"{lead}\n{cautions}{envelope.advice}\n"
     err.write(human)
     if as_json:

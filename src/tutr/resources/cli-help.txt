@@ -1,8 +1,10 @@
 Tutr SDK and CLI foundation.
 
-Display command-line help and the installed package version, and teach an
-installed course through these learner commands:
+Validate local courses, or teach an installed course through learner commands:
 
+  tutr course validate PATH [--strict]
+      Validate a local course without installing it or using a workspace.
+      With --strict, warnings fail validation.
   tutr course add SOURCE
       Install a course: a local folder, gh:owner/repo[@rev][#folder] or
       git+https://...
@@ -37,10 +39,11 @@ installed course through these learner commands:
       Report what you observed in the learner's saved work for an observed
       check. Command checks are refused.
 
-Every learner command takes --workspace DIR (default: the current folder),
---json and --attest-no-edits. With --json, standard output holds one JSON
-envelope; human text always goes to standard error. The envelope's content is
-the tutor view: adapt it, and never show it raw to the learner.
+Learner commands take --workspace DIR (default: the current folder) and
+--attest-no-edits. With --json, standard output holds one JSON envelope;
+human text always goes to standard error. Short-form start returns the
+learner view. For agent commands, adapt the tutor view rather than showing
+it raw to the learner.
 
 A key is a fresh string you pick for each intended action. Reuse it only to
 retry that action. --revision is the revision from the envelope you acted on;

@@ -2,7 +2,7 @@
 
 Learners can install, list and start courses directly.
 An agent teaches an installed course by running `tutr` commands on the learner's behalf.
-Each command reads or changes one installed course through the session SDK, then reports the result.
+Authors can also validate a local course before installing it.
 With `--json`, it writes one JSON envelope to standard output; human text always goes to standard error.
 The agent reads the envelope, adapts its content for the learner and follows its advice.
 
@@ -13,6 +13,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 
 | Command | What it does |
 | --- | --- |
+| `tutr course validate PATH [--strict]` | Validates a local course without installing it or using a workspace. |
 | `tutr course add SOURCE` | Installs a course into the workspace. `SOURCE` is a local folder, `gh:owner/repo[@rev][#folder]` or `git+https://...`. |
 | `tutr install SOURCE` | Installs a course from a Git URL or a configured registry name into the workspace. |
 | `tutr list` | Lists installed courses alphabetically, with their version, identity and pinned source. |
@@ -24,11 +25,21 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner] [values]` | Takes one teaching step, named by `VERB`. |
 | `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
 
-Every command above takes three shared options:
+Every command above takes `--json` to write the envelope to standard output.
+The learner commands (all except `course validate`) also take:
 
 - `--workspace DIR` names the learner's workspace. It defaults to the current folder.
-- `--json` writes the envelope to standard output.
 - `--attest-no-edits` states that project editing is off, for explain-back.
+
+### Validating a course
+
+`tutr course validate PATH` reads a local course directory under the host-attested profile.
+It does not use or write to a workspace, run authored checks, or accept remote sources.
+With `--json`, success includes the catalogue-safe `summary`, the captured content's `identity` and a `warnings` list, empty when there are none.
+Validation warnings include a `code`, `path` and `message`.
+
+Invalid input exits 2 with the SDK's error code and all diagnostics in `findings`.
+`--strict` also exits 2 with `invalid_course` if there are warnings, listing them in both `warnings` and `findings`.
 
 ### Installing a course
 
@@ -175,22 +186,25 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `context` | The course's contract context, such as `host-attested`, or `null`. |
 | `revision` | The course's committed revision, or `null`. |
 | `position` | `{"lesson": ..., "step": ...}`, or `null` outside a lesson. |
-| `content` | The tutor view of the current step. It is empty when a command shows none. |
+| `content` | The learner view for short-form `start`, otherwise the tutor view for agent commands. Empty when there is no lesson content. |
 | `legal_actions` | The advance verbs, and `check`, that the current step allows. |
 | `progress` | Lessons `passed` and `skipped`, `objectives`, `total`, `complete` and `assurance`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects. |
+| `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
+| `summary`, `identity` | On validation success, the catalogue-safe metadata and captured content identity. |
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
 
-`content` is for the agent, never for the learner as it stands.
+Tutor-view `content` is for the agent, never for the learner as it stands.
 State `Goal` as written, then wait for the learner's reply.
 Adapt the other teaching content in your own words.
 Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint` and `quiz-why`, as the step allows.
-Standard error may be shown to the learner, so it never repeats `content`.
+Standard error never repeats tutor-only content. Short-form `start` can show the learner's goal.
 
 Which commands fill `content` and `progress`:
 
 | Command | `content` | `progress` |
 | --- | --- | --- |
+| `course validate` | empty | `null` |
 | `course add` | empty | `null` |
 | `start`, `resume`, `advance`, `check` | filled | filled |
 | `next` | filled | `null` |
@@ -225,10 +239,10 @@ Tell the learner that no feedback is being collected.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The command succeeded. |
-| 2 | Invalid input, with code `invalid_arguments`. |
+| 2 | Invalid input: `invalid_arguments` for CLI usage errors, or the validation error code for `course validate`. |
 | 3 | A refusal, such as `confirmation_required` or `stale_revision`. |
 | 4 | A runtime or recovery error: `recovery_required`, `host_error` or `source_unavailable`. |
 
-With `--json`, invalid input still writes an envelope, and standard error shows the usage.
+With `--json`, invalid input still writes an envelope. Standard error shows usage for CLI usage errors or diagnostics for validation failures.
 A `recovery_required` error means the course's records need inspection.
 Stop, and tell the learner, before doing anything else.
