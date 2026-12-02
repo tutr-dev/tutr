@@ -137,6 +137,25 @@ def render(
                         content["Build"] = lesson.sections["Build"]
                     if question.reteach is not None:
                         content["quiz-reteach"] = question.reteach
+    return SessionView(
+        stored.revision,
+        course.context,
+        course.identity,
+        record["generation"],
+        position,
+        dict(content),
+        legal(course, record, quiz_retry=quiz_retry),
+        _progress(course, record),
+        dict(feedback),
+        stored.findings,
+        checks=check_outcomes(course, record),
+        judgements=judgement_outcomes(course, record),
+        help=help,
+        quiz=quiz,
+    )
+
+
+def _progress(course: CourseDefinition, record: Mapping[str, Any]) -> Progress:
     passed = tuple(
         item.id
         for item in course.lessons
@@ -147,31 +166,17 @@ def render(
         for item in course.lessons
         if record["lessons"].get(item.id, {}).get("status") == "skipped"
     )
+    remaining = tuple(item.id for item in course.lessons if not terminal(record, item))
     assurance = course.context.profile
-    progress = Progress(
-        passed,
-        skipped,
-        tuple(
+    return Progress(
+        passed=passed,
+        skipped=skipped,
+        objectives=tuple(
             ObjectiveProgress(item["id"], item["lesson"], item["evidence"], assurance)
             for item in record["objectives"]
         ),
-        len(course.lessons),
-        len(passed) + len(skipped) == len(course.lessons),
-        assurance,
-    )
-    return SessionView(
-        stored.revision,
-        course.context,
-        course.identity,
-        record["generation"],
-        position,
-        dict(content),
-        legal(course, record, quiz_retry=quiz_retry),
-        progress,
-        dict(feedback),
-        stored.findings,
-        checks=check_outcomes(course, record),
-        judgements=judgement_outcomes(course, record),
-        help=help,
-        quiz=quiz,
+        total=len(course.lessons),
+        complete=not remaining,
+        assurance=assurance,
+        remaining=remaining,
     )

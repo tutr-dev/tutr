@@ -123,12 +123,18 @@ def test_start_then_resume_in_second_process(cli):
     assert (upcoming["revision"], upcoming["position"]) == (3, started["position"])
     assert upcoming["content"]["Goal"] == GOAL
 
-    progress = cli.envelope(cli.run("progress", "minimal"))
+    progress_result = cli.run("progress", "minimal")
+    progress = cli.envelope(progress_result)
     assert progress["revision"] == 3
+    assert progress["position"] == {"lesson": "intro", "step": "goal"}
+    assert progress["content"] == {}
     assert progress["progress"]["passed"] == []
     assert progress["progress"]["skipped"] == []
     assert progress["progress"]["objectives"] == []
     assert progress["progress"]["assurance"] == "host-attested"
+    assert progress["progress"]["remaining"] == ["intro", "make", "finish"]
+    assert "minimal is at lesson intro, step goal" in progress_result.stderr
+    assert "3 left (intro, make, finish)" in progress_result.stderr
 
 
 def test_start_rerun_with_key_replays(cli):

@@ -6,7 +6,7 @@ import pytest
 
 from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 from tutr.host import GateReport, HostServices
-from tutr.session import Advance, ChooseProject, Session, Start
+from tutr.session import Advance, ChooseProject, Session, Skip, Start
 
 FIXTURE = Path(__file__).parent / "fixtures/tutr/minimal"
 
@@ -33,6 +33,36 @@ def test_open_start_goal_and_missing_gate_are_truthful(tmp_path):
     assert error.value.code == "unsupported_capability"
     assert session.view().revision == view.revision
     assert session.view().progress.objectives == ()
+
+
+def test_progress_reports_remaining_before_start_during_and_after_skip(tmp_path):
+    class Ready:
+        def confirm_gate(self, request):
+            return GateReport(request.binding, "learner")
+
+    install_course(FIXTURE, workspace=tmp_path, context=HOST_ATTESTED_01)
+    session = Session.open(tmp_path, "minimal", HostServices(learner_input=Ready()))
+    view = session.view()
+    assert view.position is None
+    assert view.progress.remaining == ("finish",)
+    assert not view.progress.complete
+
+    for action, key in [
+        (Start(), "start"),
+        (ChooseProject("own"), "project"),
+        (Advance(), "lesson"),
+    ]:
+        view = session.apply(action, expected_revision=view.revision, request_key=key)
+    assert (view.position.lesson, view.position.step) == ("finish", "goal")
+    assert view.progress.remaining == ("finish",)
+
+    skipped = session.apply(Skip(), expected_revision=view.revision, request_key="skip")
+    reopened = Session.open(tmp_path, "minimal").view()
+    assert reopened.revision == skipped.revision
+    assert reopened.progress.remaining == ()
+    assert reopened.progress.skipped == ("finish",)
+    assert reopened.progress.passed == ()
+    assert reopened.progress.complete
 
 
 def test_history_revision_and_original_outcome_are_coherent(tmp_path):
