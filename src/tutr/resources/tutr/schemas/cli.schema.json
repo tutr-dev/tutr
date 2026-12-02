@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tutr.dev/schemas/cli/0.1/cli.schema.json",
   "title": "Tutr learner command envelope",
-  "description": "The one JSON object a learner command writes to standard output with --json. Content is the trusted tutor view; never show it raw to the learner.",
+  "description": "The one JSON object a command writes to standard output with --json. Short-form start returns learner content; never show the trusted tutor view from agent commands raw to the learner.",
   "type": "object",
   "required": [
     "tutr",

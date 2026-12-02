@@ -16,10 +16,13 @@ Create or validate a local course, or teach an installed course:
       at TUTR_COURSE_REGISTRY.
   tutr list
       List installed courses with their version, identity and source.
+  tutr start COURSE
+      Start an installed course and show its first goal, or resume where
+      you left off. Run this yourself to say yes to starting.
   tutr start COURSE --project CHOICE [--destination DIR]
              [--confirmed-by learner] --key KEY
-      Start the course, prepare the chosen project (such as own or ./starter)
-      and open the first step. Without --confirmed-by learner it refuses and
+      Agent form: prepare the chosen project (such as own or ./starter) and
+      open the first step. Without --confirmed-by learner it refuses and
       writes nothing. Rerunning with the same key replays what applied.
   tutr next COURSE
       Show the current step without changing anything.
@@ -41,9 +44,10 @@ Create or validate a local course, or teach an installed course:
 
 Learner commands take --workspace DIR (default: the current folder) and
 --attest-no-edits. All commands above take --json, which writes one JSON
-envelope to standard output. Human text always goes to standard error. The
-envelope's content is the tutor view: adapt it, and never show it raw to the
-learner.
+envelope to standard output;
+human text always goes to standard error. Short-form start returns the
+learner view. For agent commands, adapt the tutor view rather than showing
+it raw to the learner.
 
 A key is a fresh string you pick for each intended action. Reuse it only to
 retry that action. --revision is the revision from the envelope you acted on;

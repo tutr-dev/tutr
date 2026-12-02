@@ -349,6 +349,95 @@ def test_cli_list_reports_installed_pins_offline(git_remote, workspace, capsys):
     assert "git+" + url in output.err
 
 
+def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, capsys):
+    remote, _, _ = git_remote
+    monkeypatch.chdir(workspace)
+    url = "https://example.invalid/courses.git#starter-extension"
+    assert main(["install", url]) == 0
+    capsys.readouterr()
+    shutil.rmtree(remote)
+
+    course = "starter-extension"
+    assert main(["start", course]) == 0
+    first = capsys.readouterr()
+    assert first.out == ""
+    assert "lesson intro, step goal" in first.err
+    assert "You can say what an agent tool is." in first.err
+
+    assert (
+        main(
+            [
+                "advance",
+                course,
+                "advance",
+                "--revision",
+                "3",
+                "--key",
+                "next-step",
+                "--confirmed-by",
+                "learner",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    advanced = json.loads(capsys.readouterr().out)
+    assert advanced["position"] == {"lesson": "intro", "step": "calls"}
+    assert main(["start", course, "--json"]) == 0
+    resumed = capsys.readouterr()
+    result = json.loads(resumed.out)
+    assert result["position"] == advanced["position"]
+    assert result["revision"] == advanced["revision"]
+    assert "Resuming starter-extension" in resumed.err
+
+
+@pytest.mark.parametrize("occupied", [False, True])
+def test_cli_start_prepares_a_required_starter(
+    occupied, source, workspace, monkeypatch, capsys
+):
+    course_file = source / "COURSE.md"
+    course_file.write_text(
+        course_file.read_text().replace(
+            "project:\n- own\n- ./assets/starter", "project: ./assets/starter"
+        )
+    )
+    install_course(source, workspace=workspace)
+    monkeypatch.chdir(workspace)
+    default = workspace / "starter-extension-project"
+    command = ["start", "starter-extension", "--json"]
+    if occupied:
+        default.mkdir()
+        work = default / "agent.py"
+        work.write_text("keep my work")
+        assert main(command) == 3
+        refused = json.loads(capsys.readouterr().out)
+        assert refused["code"] == "copy_conflict"
+        assert "--destination" in refused["advice"]
+        command += [
+            "--project",
+            "./assets/starter",
+            "--destination",
+            "alternate-project",
+            "--confirmed-by",
+            "learner",
+            "--key",
+            "retry-start",
+        ]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["position"] == {
+        "lesson": "intro",
+        "step": "goal",
+    }
+    if occupied:
+        assert work.read_text() == "keep my work"
+        assert (workspace / "alternate-project/agent.py").is_file()
+        assert main(command) == 0
+        assert json.loads(capsys.readouterr().out)["revision"] == first["revision"]
+    else:
+        assert (default / "agent.py").is_file()
+
+
 def test_git_course_records_one_commit_and_reuses_snapshot(git_remote, workspace):
     remote, commit, calls = git_remote
     reference = "gh:example/courses@v1#starter-extension"

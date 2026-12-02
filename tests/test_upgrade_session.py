@@ -6,11 +6,43 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from test_upgrade import make_case, to_assessment, tree
+from test_upgrade import Host, course_source, make_case, to_assessment, tree
 
-from tutr.course import CourseError
+from tutr.cli import main
+from tutr.course import CourseError, install_course
 from tutr.host import GateReport
-from tutr.session import Advance, Session
+from tutr.session import AcceptUpgrade, Advance, Session
+
+
+def test_learner_start_enters_first_lesson_of_the_upgraded_course(tmp_path, capsys):
+    original = course_source(tmp_path / "original")
+    target = course_source(tmp_path / "target", version="2.0.0")
+    lesson = target / "finish/LESSON.md"
+    goal = "Explain how your choice changed."
+    lesson.write_text(lesson.read_text().replace("Explain one useful choice.", goal))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    install_course(original, workspace=workspace)
+    command = ["start", "minimal", "--workspace", str(workspace), "--json"]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["position"] == {"lesson": "finish", "step": "goal"}
+
+    session = Session.open(workspace, "minimal", Host().services())
+    preview = session.preview_upgrade(target, expected_revision=first["revision"])
+    upgraded = session.apply(
+        AcceptUpgrade(preview.base, preview.target),
+        expected_revision=first["revision"],
+        request_key="upgrade",
+    )
+    assert upgraded.generation == 2
+    assert upgraded.position is None
+
+    assert main(command) == 0
+    restarted = json.loads(capsys.readouterr().out)
+    assert restarted["revision"] == upgraded.revision + 1
+    assert restarted["position"] == {"lesson": "finish", "step": "goal"}
+    assert restarted["content"] == {"Goal": goal}
 
 
 @pytest.mark.parametrize("malformed", ["binding", "report", "tutor", "unverified"])

@@ -28,6 +28,7 @@ from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr.course import (
     HOST_ATTESTED_01,
     CourseError,
+    Finding,
     open_course,
     open_installed_course,
     prepare_lesson,
@@ -292,6 +293,14 @@ def add_check(check: Parser) -> None:
     check.set_defaults(handler=check_course)
 
 
+def start_options(command: Parser, options: argparse.Namespace) -> None:
+    explicit = (options.project, options.destination, options.confirmed_by, options.key)
+    if any(value is not None for value in explicit) and (
+        options.project is None or options.key is None
+    ):
+        command.error("an explicit start requires both --project and --key")
+
+
 def parser() -> Parser:
     output = Parser(add_help=False)
     output.add_argument(
@@ -346,12 +355,11 @@ def parser() -> Parser:
         "list", parents=[common], help="list the courses installed in the workspace"
     ).set_defaults(handler=list_courses)
     start = commands.add_parser(
-        "start", parents=[common], help="start a course with the learner's yes"
+        "start", parents=[common], help="start or resume an installed course"
     )
     start.add_argument("course", metavar="COURSE")
     start.add_argument(
         "--project",
-        required=True,
         metavar="CHOICE",
         help="a project option the course declares, such as own or ./starter",
     )
@@ -363,10 +371,8 @@ def parser() -> Parser:
         metavar="WHO",
         help="learner, only after the learner has said yes to starting",
     )
-    start.add_argument(
-        "--key", required=True, type=key, help="a fresh key, reused only to retry"
-    )
-    start.set_defaults(handler=start_course)
+    start.add_argument("--key", type=key, help="a fresh key, reused only to retry")
+    start.set_defaults(handler=start_course, validate=partial(start_options, start))
     readers: tuple[tuple[Mode, str], ...] = (
         ("next", "show the current step without changing it"),
         ("resume", "show the current step and a progress summary"),
@@ -547,7 +553,7 @@ def list_courses(options: argparse.Namespace, _host: CliHost) -> Envelope:
         message="Installed courses:\n" + "\n".join(rows)
         if rows
         else "No courses installed in this workspace.",
-        advice=f"Choose a course to open; {NO_REPLY}."
+        advice=f"Tell the learner to run `tutr start COURSE` themselves; {NO_REPLY}."
         if rows
         else f"Run `tutr install SOURCE` to install a course; {NO_REPLY}.",
         courses=pins,
@@ -555,7 +561,9 @@ def list_courses(options: argparse.Namespace, _host: CliHost) -> Envelope:
 
 
 def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
-    """Apply Start, the project choice and Advance, each under its own key."""
+    """Start directly, or relay the learner's choice under explicit retry keys."""
+    if options.key is None:
+        return start_for_learner(options, host)
     course: str = options.course
     if not host.confirmed:
         return Envelope(
@@ -572,6 +580,7 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
     )
     try:
         session = host.open(course, workspace=options.workspace)
+        started = session.view().generation == 1
     except CourseError as error:
         return refused(error, course=course)
     replayed: list[str] = []
@@ -580,6 +589,9 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
             if replays(session, action, request_key(f"{options.key}.{step}")):
                 replayed.append(step)
         except CourseError as error:
+            if step == "start" and started and error.code == "invalid_action":
+                # Start was already committed, but not under this explicit key.
+                continue
             project = step == "project" and error.code in PROJECT_CODES
             return refused(
                 error, course=course, advice=PROJECT_ADVICE if project else None
@@ -602,6 +614,77 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
         content=True,
         progress=True,
         warnings=warnings + kept,
+    )
+
+
+def learner_start_actions(
+    course: str, workspace: str, view: SessionView
+) -> list[tuple[str, Action]]:
+    steps: list[tuple[str, Action]] = []
+    if view.generation == 0:
+        steps.append(("start", Start()))
+    if view.generation == 0 or "ChooseProject" in view.legal_actions:
+        choices = open_installed_course(course, workspace=workspace).course.project
+        if "own" in choices:
+            steps.append(("project", ChooseProject("own")))
+        elif len(choices) == 1:
+            steps.append(("project", ChooseProject(choices[0], f"{course}-project")))
+        else:
+            raise CourseError(
+                "choice_required",
+                Finding(
+                    "req-project-choice",
+                    "COURSE.md",
+                    "Choose a project with --project, --destination, --key and "
+                    "--confirmed-by learner. Options: " + ", ".join(choices) + ".",
+                ),
+            )
+    steps.append(("advance", Advance()))
+    return steps
+
+
+def start_for_learner(options: argparse.Namespace, host: CliHost) -> Envelope:
+    """A direct learner invocation starts at the goal or reads committed state."""
+    course: str = options.course
+    workspace: str = options.workspace
+    host.confirmed_by = "learner"
+    starter = ""
+    warnings: tuple[Notice, ...] = ()
+    try:
+        session = host.open(course, workspace=workspace)
+        current = session.view()
+        resumed = current.position is not None or current.progress.complete
+        if not resumed:
+            for step, action in learner_start_actions(course, workspace, current):
+                current = session.apply(
+                    action,
+                    expected_revision=current.revision,
+                    request_key=request_key(
+                        f"learner-start.{course}.{current.generation}.{step}"
+                    ),
+                )
+            starter, warnings = enter_lesson(course, workspace, current)
+    except CourseError as error:
+        retry = (
+            "Retry with --project, a different --destination, --key and "
+            "--confirmed-by learner."
+            if error.code in {"copy_conflict", "invalid_destination"}
+            else None
+        )
+        return refused(error, course=course, advice=retry, host=host)
+    status = "Resuming" if resumed else "Started"
+    goal = "".join(
+        c for c in current.content.get("Goal", "") if c.isprintable() or c in "\n\t"
+    )
+    message = f"{status} {course}, which {where(current)}.{starter}"
+    return from_view(
+        current,
+        course=course,
+        message=f"{message}\n\n{goal}" if goal else message,
+        advice=advice(course, current),
+        content=True,
+        progress=True,
+        warnings=warnings + host_notices(host),
     )
 
 
