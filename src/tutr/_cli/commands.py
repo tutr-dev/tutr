@@ -569,7 +569,9 @@ def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
     if options.key is None:
         if ("/" in course or course in {".", ".."}) and not is_remote_source(course):
             try:
-                installed = install_for_local_start(course, workspace=workspace)
+                installed = install_for_local_start(
+                    course.rstrip("/") or "/", workspace=workspace
+                )
             except CourseError as error:
                 return refused(error, course=None)
             course = installed.course.summary["name"]

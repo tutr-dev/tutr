@@ -620,19 +620,14 @@ def install_for_local_start(source: str, *, workspace: str) -> InstalledCourse:
     """Retain the original pin when starting writes into the source directory."""
     root = workspace_root(workspace)
     directory = local_directory(source)
-    if (
-        not root.is_relative_to(directory)
-        or not NAME.fullmatch(directory.name)
-        or len(directory.name) > 64
-    ):
+    name = directory.name
+    if not root.is_relative_to(directory) or not NAME.fullmatch(name) or len(name) > 64:
         return install(source, workspace=root)
 
-    binding = safe_path(
-        root, f".agents/course-installations/start-sources/{directory.name}.json"
-    )
+    binding = safe_path(root, f".agents/course-installations/start-sources/{name}.json")
     if binding.exists():
         pin = next(
-            (row for row in read_lock(root)["courses"] if row["name"] == directory.name),
+            (row for row in read_lock(root)["courses"] if row["name"] == name),
             None,
         )
         if pin is not None and pin["source"] == "local":
@@ -640,7 +635,7 @@ def install_for_local_start(source: str, *, workspace: str) -> InstalledCourse:
             if json_object(binding) == expected:
                 return verify(root, pin)
 
-    resolved = ResolvedSource(snapshot(directory), directory.name, "local", None)
+    resolved = ResolvedSource(snapshot(directory), name, "local", None)
     installed = install_resolved(root, resolved, None)
     if installed.source == "local":
         try:

@@ -416,6 +416,16 @@ def test_cli_start_resumes_when_workspace_is_inside_source(
     assert json.loads(second.out)["revision"] == first["revision"]
 
 
+def test_cli_start_accepts_trailing_slash(source, workspace, monkeypatch, capsys):
+    monkeypatch.chdir(source.parent)
+    command = ["start", f"./{source.name}/", "--workspace", str(workspace), "--json"]
+    assert main(command) == 0
+    assert json.loads(capsys.readouterr().out)["position"] == {
+        "lesson": "intro",
+        "step": "goal",
+    }
+
+
 def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, capsys):
     remote, _, _ = git_remote
     monkeypatch.chdir(workspace)
