@@ -204,6 +204,7 @@
       "required": [
         "passed",
         "skipped",
+        "remaining",
         "objectives",
         "total",
         "complete",
@@ -218,6 +219,12 @@
           }
         },
         "skipped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "remaining": {
           "type": "array",
           "items": {
             "type": "string"

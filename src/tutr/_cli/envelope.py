@@ -149,6 +149,7 @@ def progress_json(progress: Progress) -> dict[str, Any]:
     return {
         "passed": list(progress.passed),
         "skipped": list(progress.skipped),
+        "remaining": list(progress.remaining),
         "objectives": [
             {
                 "id": item.id,

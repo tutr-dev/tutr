@@ -154,7 +154,7 @@ Installation currently supports local POSIX filesystems on macOS and Linux; netw
 
 ## Teaching sessions
 
-Use the [session SDK guide](docs/sessions.md) for typed actions, host reporting services, learner gates, truthful progress and recovery. The engine uses the same retained courses and durable records. The [command-check adapter](docs/commands.md) uses supplied native permission and execution services. Native observation and assessment controls are supplied through `HostServices.observations` and `HostServices.assessment_controls`. Their guarantees remain honest host assertions. The shell has no teaching commands yet.
+Use the [session SDK guide](docs/sessions.md) for typed actions, host reporting services, learner gates, truthful progress and recovery. The engine uses the same retained courses and durable records. The [command-check adapter](docs/commands.md) uses supplied native permission and execution services. Native observation and assessment controls are supplied through `HostServices.observations` and `HostServices.assessment_controls`. Their guarantees remain honest host assertions. Run `tutr progress COURSE` to see where you are and what is left, or see the [learner CLI guide](docs/cli.md).
 
 ## Strategy
 

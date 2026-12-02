@@ -32,10 +32,13 @@ Opening a session resumes committed history and cancels unfinished evidence admi
 Reuse the opened controller during an active interaction.
 `view()` returns the current revision, interpretation, position, legal actions and truthful progress.
 It reads without advancing the lesson.
+Use `view.position` to see the recorded lesson and step, and
+`view.progress.remaining` for unstarted and in-progress lesson IDs in course order.
+Skipped lessons are listed separately and are not counted as passed or remaining.
 
 The example provides no host services.
 Actions needing learner input or evidence refuse with `unsupported_capability` until those services are supplied.
-The CLI still provides help and version output; learner commands are a later slice.
+The [learner CLI](cli.md) exposes this summary through `tutr progress COURSE`.
 
 ## Supply host reports
 
