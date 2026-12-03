@@ -1,0 +1,46 @@
+---
+title: Tutr documentation
+description: Turn your agent harness into a one-to-one tutor. Learn with Tutr, write a course or integrate the SDK.
+template: splash
+editUrl: false
+hero:
+  title: A tutor, inside your agent.
+  tagline: Give your agent a course, not just a prompt. Tutr keeps the lesson structured, the progress honest and the work yours.
+  image:
+    file: ./site/public/eclipse.svg
+    alt: ""
+  actions:
+    - text: Get started
+      link: /quickstart/
+      icon: right-arrow
+    - text: Write a course
+      link: /authoring/
+      variant: secondary
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+<div className="home-intro">
+  <span className="eyebrow">THE TUTR TOOLKIT</span>
+  <h2>Start with what you want to do.</h2>
+  <p>Open-source tools for learning by doing. Choose your way in.</p>
+</div>
+
+<CardGrid>
+  <LinkCard title="Learn with your agent" description="Add the Tutr plugin to Claude Code or Codex and start your first course." href="/quickstart/" />
+  <LinkCard title="Write an Agent Course" description="Turn what you know into a course with clear goals, practice and checks." href="/authoring/" />
+  <LinkCard title="Build a tutor" description="Connect your harness to durable sessions, learner gates and typed teaching actions." href="/sdk-quickstart/" />
+  <LinkCard title="Explore the CLI" description="Scaffold, validate and install courses. Inspect progress or drive a teaching session." href="/cli/" />
+</CardGrid>
+
+<div className="home-principle">
+  <span className="eyebrow">STRUCTURE, NOT SCRIPTS</span>
+  <h2>The agent adapts.<br />The course keeps its shape.</h2>
+  <p>Courses are Markdown folders you can read, version and share. Tutr tracks the lesson and its evidence. Your agent handles the conversation.</p>
+  <a href="/concepts/">How Tutr works <span aria-hidden="true">→</span></a>
+</div>
+
+<div className="home-footer">
+  <span>Tutr is open source. Apache-2.0.</span>
+  <a href="https://github.com/tutr-dev/tutr">Contribute on GitHub <span aria-hidden="true">↗</span></a>
+</div>

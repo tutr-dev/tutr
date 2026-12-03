@@ -1,18 +1,22 @@
-# Reading and installing courses with the SDK
+---
+title: Reading and installing courses
+description: Course SDK reference for reading Agent Courses, retaining pinned sources and preparing editable projects.
+---
 
 The Tutr SDK reads Agent Courses 0.1 folders, pins local and Git sources, and prepares editable projects.
 This guide covers reading, installing and preparing a course.
 For teaching sessions, see the [session SDK guide](sessions.md).
 
-Links in this guide are relative to the `docs/` folder.
+New to the SDK? Start with the [SDK quickstart](sdk-quickstart.md).
 
-## Install from PyPI
+## Install from Git
 
 ```bash
-python -m pip install tutr-dev
+uv add 'tutr-dev @ git+https://github.com/tutr-dev/tutr.git'
 ```
 
 The distribution name is `tutr-dev`; the import and command remain `tutr`.
+This does not assume a PyPI release. Private repositories require configured Git credentials.
 
 ## Install from a checkout
 

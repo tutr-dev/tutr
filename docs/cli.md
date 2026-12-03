@@ -1,4 +1,7 @@
-# The learner command line
+---
+title: The learner command line
+description: Install, validate and start courses, and drive learner sessions through the Tutr CLI.
+---
 
 Learners can install, list and start courses directly.
 An agent teaches an installed course by running `tutr` commands on the learner's behalf.
@@ -57,6 +60,8 @@ Invalid input exits 2 with the SDK's error code and all diagnostics in `findings
 
 ### Installing a course
 
+See [course sources and GitHub](course-sources.md) for supported source forms, pins and private-repository access.
+
 `tutr install https://github.com/example/my-course.git` pins an Agent Courses
 0.1 course in the current workspace. A repository can also contain a course in
 a subfolder; append `#folder` to select it. The existing
@@ -108,6 +113,8 @@ Tutr pins the repository's default HEAD on the first run.
 Run the same source again in the same workspace to resume from the pinned
 snapshot without fetching. Another source or revision with different content
 for the same course name does not replace the existing pin.
+
+See [course sources and GitHub](course-sources.md) for naming rules, credentials and source conflicts.
 
 You can still install a Git source separately and start it by name:
 
