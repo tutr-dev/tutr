@@ -105,9 +105,9 @@ Use its latest `revision` for the next action and a fresh key for each new actio
 1. **Goal.** Say the authored goal as written. Wait for the learner to say they are ready before advancing.
 2. **Build.** Teach the authored explanation before asking any question. Guide the learner through the build in its written order. You may type as you go, but the learner decides. When the build reaches a declared call, use `put-call`, ask it, and wait. Record only the learner's reply with `answer-call`. Do not quiz during the goal or build. Advance when the learner says the build is finished.
 3. **Calls.** Put any remaining calls to the learner, one at a time. Wait for each reply and record it word for word. Never choose or answer for them.
-4. **Check.** Wait until the learner says their work is saved and ready. Read each due check's verify sentence from the tutor-only `check-<id>` content. Use that id and sentence to inspect the saved work, then report what you observed with `tutr check`. Do not invent a missing verify sentence. If you cannot assess the work, report `error` and explain why.
+4. **Check.** Wait until the learner says their work is saved and ready. Read each due check's verify sentence from the tutor-only `check-<id>` content. Use that id and sentence to inspect the saved work, then report what you observed with `tutr check`. For a failure, report the specific gap in `--detail` if known, then explain the smallest fix. Do not invent a missing verify sentence. If you cannot assess the work, report `error` and explain why. When the required checks pass, advance to review without asking again.
 5. **Review.** Review the build, then offer the quiz here only. Ask one question at a time from the current `quiz-N` content, using the host's question picker when available. Wait for the learner's choice and relay it with `answer-quiz`. Question and answer numbers start at zero. After a wrong answer, reteach from the returned `Goal`, `Build` if present, and any `quiz-reteach` guidance. Don't disclose the `quiz-why` answer key. Ask the same question again and use a fresh key for each new answer. Only move on once the learner answers it correctly. Offer every question until none remains or the learner asks to stop. A quiz answer never earns credit. Wait for the learner's go-ahead before leaving review.
-6. **Explain-back.** Follow the editing restriction below. Ask the authored explain-back question and wait for the learner's own explanation. Judge it against the private `rubric` content, including its pass threshold and criteria count. Submit the learner's words and your criteria count. Never reveal the rubric or supply their answer.
+6. **Explain-back.** Follow the editing restriction below. Ask the authored explain-back question and wait for the learner's own explanation. Judge it against the private `rubric` content, including its pass threshold and criteria count. Submit the learner's words and your criteria count. When it passes and the advice says to finish, advance without asking the learner to explain again. Never reveal the rubric or supply their answer.
 
 If the learner stops the quiz, do not submit answers for them. If a retry is pending, pause at review so they can finish later.
 Follow their choice and the legal actions to pause, continue or leave review.
@@ -134,7 +134,7 @@ tutr advance COURSE VERB --revision N --key KEY [options] --json
 When `legal_actions` includes `check`, report the observed result for the due check's id:
 
 ```text
-tutr check COURSE CHECK --revision N --key KEY --confirmed-by learner --result pass|fail|error --json
+tutr check COURSE CHECK --revision N --key KEY --confirmed-by learner --result pass|fail|error [--detail TEXT] --json
 ```
 
 Report `pass` when the work meets the check, `fail` when it does not yet, and `error` when you could not look.

@@ -43,7 +43,7 @@ FIELDS: dict[str, set[str]] = {
     "step-entered": {"step"},
     "call-put": {"call"},
     "call-decided": {"call", "by", "provenance", "receipt", "admission"},
-    "check-run": {"check", "result", "evidence", "admission"},
+    "check-run": {"check", "result", "evidence", "admission", "detail"},
     "hint-given": set(),
     "explain-judged": {"met", "of", "admission"},
     "lesson-completed": set(),
