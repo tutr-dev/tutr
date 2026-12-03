@@ -109,4 +109,4 @@ The [CLI reference](cli.md) covers project selection, JSON envelopes and the ful
 - [Write your first course](authoring.md) with a scaffold and a local validator.
 - [Troubleshoot setup](troubleshooting.md) without deleting your saved state.
 - [Explore the CLI](cli.md) to install courses and inspect progress.
-- [Integrate the SDK](sdk.md) to connect your own harness.
+- [Integrate the SDK](sdk-quickstart.md) to connect your own harness.

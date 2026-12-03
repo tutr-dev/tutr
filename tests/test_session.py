@@ -192,7 +192,7 @@ def test_public_view_serialises_as_a_dataclass_without_internal_content(tmp_path
     assert asdict(view)["content"] == {}
 
 
-@pytest.mark.parametrize("field", ["result", "evidence"])
+@pytest.mark.parametrize("field", ["result", "evidence", "detail"])
 def test_malformed_host_fields_refuse_without_serialising_private_data(tmp_path, field):
     from tutr._storage import CourseStore
     from tutr.host import CheckReport

@@ -27,7 +27,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
 | `tutr progress COURSE [--timezone ZONE]` | Shows the current position, lessons passed, skipped and left, evidence, the current streak, and earned badges. |
 | `tutr advance COURSE VERB --revision N --key KEY [--confirmed-by learner] [values]` | Takes one teaching step, named by `VERB`. |
-| `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error` | Reports what the agent observed in the learner's saved work for an observed check. |
+| `tutr check COURSE CHECK --revision N --key KEY [--confirmed-by learner] --result pass\|fail\|error [--detail TEXT]` | Reports what the agent observed in the learner's saved work for an observed check. |
 
 Every command above takes `--json` to write the envelope to standard output.
 All commands except `course init` and `course validate` also take:
@@ -172,6 +172,11 @@ Any other failed copy gives the same warning, and the lesson starts either way.
 
 Only observed checks take the agent's report.
 `--result` is `pass`, `fail` or `error`, as the agent observed in the learner's saved work.
+For `fail`, optionally add `--detail "Five examples found"` so the tutor can explain the smallest fix.
+Use a short, non-sensitive observation (up to 240 printable characters), not raw work, command output or instructions.
+If a required check blocks progress, the refusal names the check, its requirement and any recorded observation.
+Once the required checks pass, advance to review without asking again; wait for the learner's go-ahead before leaving review.
+Once explain-back passes, finish the lesson with `advance --attest-no-edits`; no new learner reply is needed.
 The command line cannot run a command check.
 Reporting one refuses with `unsupported_capability`, and the advice is to ask the learner whether to skip the lesson.
 

@@ -40,10 +40,11 @@ export default defineConfig({
           { label: 'Preview and publish', slug: 'publishing' },
         ] },
         { label: 'Build an integration', items: [
-          { label: 'SDK quickstart', slug: 'sdk' },
+          { label: 'SDK quickstart', slug: 'sdk-quickstart' },
         ] },
         { label: 'Reference', items: [
           { label: 'Learner CLI', slug: 'cli' },
+          { label: 'Course SDK', slug: 'sdk' },
           { label: 'Session SDK', slug: 'sessions' },
           { label: 'Command adapter', slug: 'commands' },
           { label: 'Course upgrades', slug: 'upgrades' },

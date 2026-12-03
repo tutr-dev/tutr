@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/tutr-dev/tutr/security/advisories/new
+    about: Report it privately. Never open a public issue about a vulnerability.
+  - name: Ask about the Agent Courses format
+    url: https://github.com/agentcourses/agentcourses
+    about: Questions and proposals about the course format itself belong to the Agent Courses project.

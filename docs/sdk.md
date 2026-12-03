@@ -1,36 +1,59 @@
 ---
-title: Build with the SDK
-description: Read, install and reopen an Agent Course from Python, then connect the session engine to your own agent host.
+title: Reading and installing courses
+description: Course SDK reference for reading Agent Courses, retaining pinned sources and preparing editable projects.
 ---
 
-The Python SDK handles courses, pins and durable session transitions.
-Your application supplies the agent, learner interface and host services; Tutr is not a hosted model or ready-made web tutor.
+The Tutr SDK reads Agent Courses 0.1 folders, pins local and Git sources, and prepares editable projects.
+This guide covers reading, installing and preparing a course.
+For teaching sessions, see the [session SDK guide](sessions.md).
 
-## Install the package
+New to the SDK? Start with the [SDK quickstart](sdk-quickstart.md).
 
-Use Python 3.12 in your application's environment:
+## Install from Git
 
 ```bash
 uv add 'tutr-dev @ git+https://github.com/tutr-dev/tutr.git'
 ```
 
-The distribution is `tutr-dev`; import `tutr`.
-This installs from Git rather than assuming a PyPI release exists.
-The repository must be readable through your configured Git credentials if it is private.
-Installed Tutr does not require Node or an agent framework dependency.
-The current installation/storage implementation targets local POSIX filesystems on macOS and Linux, not Windows or network filesystems.
+The distribution name is `tutr-dev`; the import and command remain `tutr`.
+This does not assume a PyPI release. Private repositories require configured Git credentials.
 
-## Inspect a local course
+## Install from a checkout
 
-From a checkout of the Tutr repository:
+Python 3.12 is the initial supported interpreter. Contributors use Python 3.12.11, Node 22.20.0 and uv 0.9.9.
+
+Build a local wheel and source distribution:
+
+```bash
+uv build --python 3.12.11
+```
+
+Install the local wheel into a Python 3.12 environment, then inspect the shell:
+
+```bash
+python -m pip install dist/tutr_dev-0.1.0-py3-none-any.whl
+tutr --help
+tutr --version
+python -m tutr --help
+```
+
+Empty arguments display help. Unknown commands exit with usage and status two. The distribution name is `tutr-dev`; the import and command remain `tutr`. The SDK exports `tutr.__version__: str`; `tutr.cli.main(argv)` accepts an argument sequence or `None` and returns an integer status.
+
+The course reader uses ruamel.yaml in safe pure-Python mode, markdown-it-py, jsonschema and referencing. Installation uses filelock with its native POSIX backend. Their tested versions and transitive dependencies are pinned in `uv.lock`. Host and embedding frameworks are not installed by this distribution. Node supports the development type checker and is not needed by installed Tutr. The SDK, CLI, public type marker and bundled help ship in one Apache-2.0 distribution. See [the licence](../LICENSE).
+
+## Read a local course
+
+Pass a directory containing `COURSE.md` to the SDK:
 
 ```python
 from pathlib import Path
-
-from tutr.course import CourseError, open_course
+from tutr.course import HOST_ATTESTED_01, CourseError, open_course
 
 try:
-    course = open_course(Path("examples/reusable-prompt"))
+    course = open_course(
+        Path("./examples/minimal"),
+        context=HOST_ATTESTED_01,
+    )
 except CourseError as error:
     print(error.code)
     for finding in error.findings:
@@ -38,61 +61,128 @@ except CourseError as error:
 else:
     print(dict(course.summary))
     print(course.identity)
+    print([lesson.id for lesson in course.lessons])
 ```
 
-`open_course` is local and read-only; it neither installs nor executes authored code.
-`summary` is catalogue-safe metadata.
-The remaining definition contains tutor-only material, including private rubrics and quiz keys.
-Do not send the entire definition to a learner or untrusted client.
+Tutr accepts courses declaring `spec: "0.1"` and refuses earlier formats.
+The default context is `HOST_ATTESTED_01`, with Tutr's ordinary `host-attested` policy.
+A caller may retain the optional `protected` installation policy, but no protected teaching authority is provided.
+The frozen `course.context` discloses the selected Tutr policy.
+The [teaching-session SDK](sessions.md) derives settlement from required reported evidence and honest learner attribution.
+Unsupported context is refused before installation writes.
+Existing development installations are not silently reinterpreted as 0.1.
 
-## Install and reopen a session
+`open_course` returns a frozen `CourseDefinition` with immutable mappings and ordered lesson tuples.
+It checks the pinned schemas, Markdown structure, curriculum order, identifiers, check ownership, objectives, assessments and contained resources.
+Lesson IDs come from their containing folder names; moving the whole course keeps them unchanged.
+Unknown optional fields are ignored; `warnings` reports them without activating extensions.
+The YAML interpretation is 1.2: `true` and `false` are booleans; `yes`, `no`, `on` and `off` remain strings.
+Duplicate mapping keys and unsafe YAML tags refuse the read.
+
+Only `summary` is catalogue-safe.
+It contains the authored `name`, `description`, `version`, `license`, `compatibility` and `spec` fields when present.
+Other definition fields contain tutor-addressed material, assessment criteria and quiz keys.
+Applications must enforce audience rules before presenting that material.
+The summary projection uses course metadata only; full course validation separately checks local tutor files.
+Definitions omit teaching content from their default representation.
+
+Tutr retains its own internal content identity; Agent Courses 0.1 does not define that format.
+It includes paths, normalised text line endings, literal link text and empty included directories.
+Parsing and hashing use one captured byte view; observed changes during capture refuse the read.
+Identity proves authored bytes, not publisher authenticity or course safety.
+The reader checks fixture structure and never runs authored checks to qualify their behaviour.
+
+`CourseError.code` is `invalid_context` for unsupported interpretation, `invalid_course` for unreadable, unsafe or invalid content, or `unsupported_source` for a remote source.
+Each finding has a stable code, a relative source location and a short diagnostic.
+No authored commands, network requests, model calls, project writes or feedback collection occur.
+This reader remains local and read-only. Use the separate installation operations below for Git sources and project preparation.
+A later read sees any changes to the local source; this operation does not install or retain a snapshot.
+
+The [bundled provenance](../src/tutr/resources/contracts/0.1/PROVENANCE.json) records the upstream source and exact hashes.
+The data ships under the [Apache-2.0 licence](../LICENSE).
+Tutr-owned identity vectors and pinned Agent Courses 0.1 examples test the implementation independently.
+
+### Set a course-wide tutor style
+
+Add `metadata.tutr.tutor` to the YAML frontmatter of `COURSE.md`, as in the
+[reusable prompt example](../examples/reusable-prompt/COURSE.md):
+
+```yaml
+metadata:
+  tutr:
+    tutor:
+      persona: A writing coach who helps learners sharpen their own ideas.
+      tone: Warm, plainspoken and concise.
+```
+
+Declare either or both fields as non-blank text. `persona` describes the role
+the tutor adopts; `tone` describes how it speaks. This optional Tutr extension
+applies throughout the course, not just to one lesson. It guides the tutor's
+replies without changing authored prompts or assessment rules. Courses without
+it keep the tutor's normal style.
+
+## Install and prepare a course
+
+From this checkout, use the [small example course](../examples/minimal/COURSE.md):
 
 ```python
 from pathlib import Path
+from tutr.course import (
+    HOST_ATTESTED_01, install_course, prepare_project, prepare_lesson,
+)
 
-from tutr.course import HOST_ATTESTED_01, install_course, open_installed_course
-from tutr.session import Session
-
-workspace = Path("learning")
+workspace = Path("./learning")
 workspace.mkdir(exist_ok=True)
 installed = install_course(
-    Path("examples/reusable-prompt"),
-    workspace=workspace,
+    Path("examples/minimal"), workspace=workspace,
     context=HOST_ATTESTED_01,
 )
-name = installed.course.summary["name"]
-retained = open_installed_course(name, workspace=workspace)
-session = Session.open(workspace, name)
-view = session.view()
-print(retained.course.identity, view.revision, view.legal_actions)
+project = prepare_project(installed, choice="./starter", destination="my-project")
+copied = prepare_lesson(installed, project, "make")
+print(project.root, copied)
 ```
 
-For Git acquisition, `install_course` also accepts a supported source string such as `gh:owner/repository@v1.0.0#courses/my-course`.
-Use [supported source syntax](course-sources.md), or a `Path` object for a local directory as shown above.
-Reading an installation verifies the retained content without fetching a newer version.
+The installed course is retained under `.agents/course-snapshots/<digest>/<course>/`.
+The shareable `.agents/courses.lock` records its identity, version, source and selected Tutr profile.
+Local paths never enter that lock.
+Git sources use `gh:owner/repo@tag#course` or `git+https://host/repo@tag#course`.
+Omit the revision to resolve the default branch once, or use a full commit.
+Installation accepts direct filesystem paths through `Path`; explicit `./` strings follow the contract reference grammar.
+Git runs with a 60-second timeout per operation and no interactive authentication prompt.
+It uses the caller's configured Git credentials, without checking out files, running hooks, filters or project scripts.
+Submodules are refused.
 
-This snippet opens a controller and reads state; it does not perform a tutoring conversation or award progress.
-Use one controller during an active interaction and reopen it to resume committed history after restart.
+`prepare_project` requires a supplied choice when a course offers alternatives.
+Selecting an `own` project is explicit, even when it is the only option.
+An `own` project must exist. A local folder or Git project needs an explicit fresh or empty destination.
+Projects use `own`, `./folder` or a pinned `git+https://host/repository@ref`; Git project subfolders are unsupported.
+Git metadata is generated locally with a detached HEAD and a new index; remote working-tree configuration and hooks are never copied.
+Local project options resolve inside the installed course, never the author's original folder.
+Copying materialises contained source links as ordinary files or directories.
+It preserves whether a file is executable through retention and editable copies.
+Execution permission does not invoke the file; preparation never runs authored code.
+Permissions are not part of portable course identity.
+Every source and target is checked before any project file is written.
+Existing files are never replaced; a collision refuses the entire selected copy.
+`prepare_lesson` copies the full inventory of that lesson's `starter/` folder.
+A lesson without starter files returns an empty tuple.
 
-## Connect the host, then drive actions
+For later inspection, call `open_installed_course("minimal", workspace=workspace)`.
+It verifies retained bytes and retained Tutr profile without fetching a newer source.
+The selected profile cannot change on an individual preparation or repeated installation.
+The lock and retained installation context must agree before interpreting the snapshot.
+Missing or unsupported retained context refuses with recovery advice.
+Earlier-format installations are refused with recovery advice; they are never relabelled as 0.1.
+An identical install reuses the pin.
+For changed content, [preview and accept an upgrade](upgrades.md) through `Session.preview_upgrade` and `AcceptUpgrade`.
+The SDK captures the previewed bytes and waits for learner confirmation before committing the upgrade.
+Keep the existing editable project when resuming; preparation is a first-start operation and does not resume a session.
+Repeated starter or lesson preparation refuses existing files.
 
-The [session SDK guide](sessions.md) covers typed actions, views, revisions, retries and the complete host contract.
-Supply `HostServices` when opening a session for operations that need learner consent, evidence or judgement.
-Drive only actions legal in the current view, using its revision and a fresh bounded request key.
-Retry one intended action with the same key; do not generate a new action just because its response was lost.
-
-| Host responsibility | Reference |
-| --- | --- |
-| Relay real learner replies and consent | [Session reports](sessions.md#supply-host-reports) |
-| Present learner-safe views, not private teaching material | [Session guide](sessions.md) |
-| Inspect saved work and report evidence honestly | [Observations](sessions.md#supply-host-reports) |
-| Ask permission and execute authored command checks | [Command adapter](commands.md) |
-| Pause all project-writing tools during explain-back | [Assessment controls](sessions.md#supply-host-reports) |
-| Preview and explicitly accept content changes | [Course upgrades](upgrades.md) |
-
-Missing capabilities refuse rather than silently becoming available.
-The supported context is host-attested; operation bindings do not authenticate a human or create a sandbox.
-See [Tutr and the host's different jobs](concepts.md#tutr-and-the-host-have-different-jobs).
-
-This SDK does not ship a FastAPI/React tutor, hosted persistence adapters or a provider/model integration.
-Build those application concerns around the documented host and session interfaces rather than assuming an equivalent API.
+Installation findings use `CourseError` with `invalid_source`, `source_unavailable`, `pin_conflict`, `choice_required`, `copy_conflict`, `invalid_destination` or `recovery_required`.
+Invalid course content retains the reader's `invalid_course` findings.
+If publication fails, preserve the installation files for inspection; this API does not reconstruct unfinished transitions.
+The retained Tutr profile lives outside authored snapshots, in locally excluded installation metadata.
+These same-user files are installation facts, not protected provenance or learner confirmation.
+These installation operations grant no learning credit and qualify no host.
+Installation currently supports local POSIX filesystems on macOS and Linux; network filesystems and Windows are unsupported.

@@ -22,6 +22,7 @@ from tutr._engine.checks import (
     command_request,
     execute_command,
     same_request,
+    valid_observed_detail,
 )
 from tutr._engine.help import help_result
 from tutr._engine.models import (
@@ -49,7 +50,7 @@ from tutr._engine.models import (
     Start,
     Streak,
 )
-from tutr._engine.steps import steps
+from tutr._engine.steps import pending_checks, steps
 from tutr._engine.upgrades import PreparedUpgrade, prepare_upgrade
 from tutr._engine.views import current_lesson, legal, render, terminal
 from tutr._storage import CourseStore
@@ -665,10 +666,12 @@ class Session:
                 {"kind": "lesson-started", "lesson": next_lesson.id}, stored, key
             )
         step = stored.record["position"]["step"]
-        if step in {"goal", "review"}:
-            self._gate(stored, step)
         sequence = steps(lesson)
         index = sequence.index(step)
+        if index + 1 == len(sequence):
+            self._require_checks(stored, lesson)
+        if step in {"goal", "review"}:
+            self._gate(stored, step)
         if index + 1 == len(sequence):
             kind, extra = "lesson-completed", {}
         else:
@@ -682,6 +685,27 @@ class Session:
         return self._transition(
             {"kind": kind, "lesson": lesson.id, **extra}, stored, key
         )
+
+    @staticmethod
+    def _require_checks(stored: StoredView, lesson: LessonDefinition) -> None:
+        entry = stored.record["lessons"][lesson.id]
+        blockers: list[str] = []
+        for check in pending_checks(lesson, entry):
+            report = entry.get("checks", {}).get(check.id, {})
+            status = report.get("last", "not-run")
+            requirement = check.verify or "The check command must succeed."
+            detail = report.get("detail")
+            blockers.append(
+                f"Check {check.id} ({status}). Requirement: {requirement}"
+                + (f" Observed: {detail}" if detail else "")
+            )
+        if blockers:
+            refuse(
+                "invalid_action",
+                " ".join(blockers)
+                + " Revise, fix the issue, then rerun the outstanding checks.",
+                "required-checks-pending",
+            )
 
     def _give_help(
         self,
@@ -859,15 +883,16 @@ class Session:
                 != ("observed" if check.kind == "observe" else "checked")
             )
             or (report.result in {"error", "not-run"} and report.evidence is not None)
+            or not valid_observed_detail(
+                report.detail,
+                failed_observation=check.kind == "observe" and report.result == "fail",
+            )
         ):
             refuse(
                 "invalid_admission",
                 "The evidence report does not match this operation.",
             )
-        outcome: dict[str, Any] = {"result": report.result}
-        if report.evidence is not None:
-            outcome["evidence"] = report.evidence
-        return self._store.submit(admission, outcome, request_key=key)
+        return self._submit_check(admission, report, key)
 
     def _command(
         self,
@@ -896,10 +921,7 @@ class Session:
                 refuse("invalid_admission", "The invocation changed after permission.")
 
         report = execute_command(request, self._host, validate)
-        outcome: dict[str, Any] = {"result": report.result}
-        if report.evidence is not None:
-            outcome["evidence"] = report.evidence
-        return self._store.submit(admission, outcome, request_key=key)
+        return self._submit_check(admission, report, key)
 
     def _observation(
         self,
@@ -935,9 +957,16 @@ class Session:
 
         report = observe(request, self._host, validate)
         validate()
+        return self._submit_check(admission, report, key)
+
+    def _submit_check(
+        self, admission: Admission, report: CheckReport, key: str
+    ) -> StoredView:
         outcome: dict[str, Any] = {"result": report.result}
         if report.evidence is not None:
             outcome["evidence"] = report.evidence
+        if report.detail is not None:
+            outcome["detail"] = report.detail
         return self._store.submit(admission, outcome, request_key=key)
 
     def _assessment_active(self, stored: StoredView) -> bool:
@@ -1051,16 +1080,7 @@ class Session:
             refuse("unsupported_capability", "Rubric judgement is unavailable.")
         if type(action.submission) is not str or not action.submission.strip():
             refuse("invalid_action", "Supply an ephemeral explain-back submission.")
-        if any(
-            stored.record["lessons"][lesson.id]
-            .get("checks", {})
-            .get(check.id, {})
-            .get("last")
-            != "pass"
-            for check in lesson.checks
-            if check.required
-        ):
-            refuse("invalid_action", "Required checks must pass before judgement.")
+        self._require_checks(stored, lesson)
         self._mode(stored, "assert")
         admission, binding = self._admit(stored, "explain", lesson, "explain-back", key)
         self._ephemeral_keys.add(key)
