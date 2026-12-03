@@ -101,7 +101,7 @@ def test_start_then_resume_in_second_process(cli):
         "minimal",
     )
     assert started["position"] == {"lesson": "intro", "step": "goal"}
-    assert started["legal_actions"] == ["advance", "skip"]
+    assert started["legal_actions"] == ["advance", "skip", "hint"]
     assert started["content"]["Goal"] == GOAL
     assert started["revision"] == 3
     assert started["advice"]
@@ -113,7 +113,7 @@ def test_start_then_resume_in_second_process(cli):
     assert resumed["ok"] is True
     assert resumed["revision"] == started["revision"]
     assert resumed["position"] == started["position"]
-    assert resumed["legal_actions"] == ["advance", "skip"]
+    assert resumed["legal_actions"] == ["advance", "skip", "hint"]
     assert resumed["content"]["Goal"] == GOAL
     assert resumed["progress"]["passed"] == []
     assert resumed["progress"]["skipped"] == []

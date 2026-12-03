@@ -61,7 +61,7 @@ def legal(
     if step == "explain-back":
         result.append("ExplainBack")
         # Leaving assessment returns to review before any project edits.
-    if step in {"build", "calls", "check", "review"}:
+    if step in {"goal", "build", "calls", "check", "review"}:
         result.append("RequestHint")
     if step == "review" and lesson.quiz:
         result.append("AnswerQuiz")
@@ -120,6 +120,14 @@ def render(
             section = {"build": "Build", "explain-back": "Explain back"}.get(
                 position.step
             )
+            if (
+                position.step == "goal"
+                and help is not None
+                and not help.hint
+                and (help.lesson, help.snapshot, help.generation)
+                == (lesson.id, course.identity, record["generation"])
+            ):
+                section = "Build"
             if section and section in lesson.sections:
                 content[section] = lesson.sections[section]
             if position.step == "check":

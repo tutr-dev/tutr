@@ -102,7 +102,7 @@ Repeat this loop until the course ends.
 Read the current envelope after every command, follow `advice`, and choose only from `legal_actions`.
 Use its latest `revision` for the next action and a fresh key for each new action.
 
-1. **Goal.** Say the authored goal as written. Wait for the learner to say they are ready before advancing.
+1. **Goal.** Say the authored goal as written. If the learner asks for help, briefly explain what the goal means in practice or use the next hint. Stay at the goal until the learner says they are ready to advance.
 2. **Build.** Teach the authored explanation before asking any question. Guide the learner through the build in its written order. You may type as you go, but the learner decides. When the build reaches a declared call, use `put-call`, ask it, and wait. Record only the learner's reply with `answer-call`. Do not quiz during the goal or build. Advance when the learner says the build is finished.
 3. **Calls.** Put any remaining calls to the learner, one at a time. Wait for each reply and record it word for word. Never choose or answer for them.
 4. **Check.** Wait until the learner says their work is saved and ready. Read each due check's verify sentence from the tutor-only `check-<id>` content. Use that id and sentence to inspect the saved work, then report what you observed with `tutr check`. For a failure, report the specific gap in `--detail` if known, then explain the smallest fix. Do not invent a missing verify sentence. If you cannot assess the work, report `error` and explain why. When the required checks pass, advance to review without asking again.
@@ -142,6 +142,7 @@ Report `pass` when the work meets the check, `fail` when it does not yet, and `e
 ### Help and reteaching
 
 Request only the next hint level with `hint --level N`, and teach from the returned help.
+At the hint gate, the learner's request for a hint is their confirmation; retry with `--confirmed-by learner` and the same key.
 At the reteach gate, ask whether the learner wants to revisit the explanation and wait for their reply.
 Only after they accept, run `hint --level N --confirmed-by learner` with the other required action options.
 If Tutr refused the unconfirmed request, retry that same action with the same key, as `advice` directs.
