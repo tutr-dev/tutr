@@ -426,6 +426,123 @@ def test_cli_start_accepts_trailing_slash(source, workspace, monkeypatch, capsys
     }
 
 
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "github.com/example/courses",
+        "https://github.com/example/courses",
+        "https://github.com/example/courses.git",
+        "git+https://github.com/example/courses.git@v1",
+        "gh:example/courses@v1",
+    ],
+)
+def test_cli_start_from_github_resumes_offline(
+    reference, git_remote, workspace, monkeypatch, capsys
+):
+    remote, commit, calls = git_remote
+    monkeypatch.chdir(workspace)
+    command = ["start", reference + "#starter-extension", "--json"]
+    assert main(command) == 0
+    first = capsys.readouterr()
+    started = json.loads(first.out)
+    assert started["course"] == "starter-extension"
+    assert started["position"] == {"lesson": "intro", "step": "goal"}
+    assert "You can say what an agent tool is." in first.err
+    lock = json.loads((workspace / ".agents/courses.lock").read_text())
+    assert lock["courses"][0]["commit"] == commit
+    expected_url = (
+        "https://github.com/example/courses.git"
+        if ".git" in reference or reference.startswith("gh:")
+        else "https://github.com/example/courses"
+    )
+    expected_ref = "refs/tags/v1" if "@v1" in reference else "HEAD"
+    assert [
+        "ls-remote",
+        "--exit-code",
+        "--",
+        expected_url,
+        expected_ref,
+        f"{expected_ref}^{{}}",
+    ] in calls
+
+    shutil.rmtree(remote)
+    calls.clear()
+    assert main(command) == 0
+    second = capsys.readouterr()
+    resumed = json.loads(second.out)
+    assert resumed["revision"] == started["revision"]
+    assert resumed["position"] == started["position"]
+    assert "Resuming starter-extension" in second.err
+    assert calls == []
+
+
+def test_cli_start_from_github_refuses_to_replace_a_pin(
+    git_remote, workspace, monkeypatch, capsys
+):
+    remote, _, _ = git_remote
+    monkeypatch.chdir(workspace)
+    assert main(["start", "gh:example/courses@v1#starter-extension"]) == 0
+    capsys.readouterr()
+    lock = workspace / ".agents/courses.lock"
+    before = lock.read_bytes()
+
+    (remote / "starter-extension/assets/starter/agent.py").write_text("changed\n")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            remote,
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qam",
+            "changed fixture",
+        ],
+        check=True,
+    )
+    assert main(["start", "gh:example/courses#starter-extension", "--json"]) == 3
+    assert json.loads(capsys.readouterr().out)["code"] == "pin_conflict"
+    assert lock.read_bytes() == before
+
+
+def test_cli_start_distinguishes_first_fetch_from_pinned_project_failure(
+    source, workspace, monkeypatch, capsys
+):
+    from tutr._course import sources
+
+    original = subprocess.run
+
+    def unavailable(args, **kwargs):
+        if "ls-remote" in args or "fetch" in args:
+            raise subprocess.CalledProcessError(128, args)
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(sources.subprocess, "run", unavailable)
+    monkeypatch.chdir(workspace)
+    assert main(["start", "gh:example/courses#starter-extension", "--json"]) == 4
+    unpinned = json.loads(capsys.readouterr().out)
+    assert unpinned["code"] == "source_unavailable"
+    assert unpinned["message"] == (
+        "The Git source could not be fetched; check the URL and your access."
+    )
+    assert not (workspace / ".agents/courses.lock").exists()
+
+    project = "git+https://github.com/example/project@" + "a" * 40
+    course_file = source / "COURSE.md"
+    course_file.write_text(
+        course_file.read_text().replace(
+            "project:\n- own\n- ./assets/starter", f"project: {project}"
+        )
+    )
+    install_course(source, workspace=workspace)
+    assert main(["start", "starter-extension", "--json"]) == 4
+    pinned = json.loads(capsys.readouterr().out)
+    assert pinned["code"] == "source_unavailable"
+    assert pinned["message"] == "The pinned Git source could not be read."
+
+
 def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, capsys):
     remote, _, _ = git_remote
     monkeypatch.chdir(workspace)

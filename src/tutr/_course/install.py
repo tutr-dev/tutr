@@ -21,7 +21,13 @@ from tutr._course.context import (
 )
 from tutr._course.identity import Entry, identity, snapshot
 from tutr._course.reader import read_entries
-from tutr._course.sources import ResolvedSource, error, local_directory, resolve
+from tutr._course.sources import (
+    GitReadError,
+    ResolvedSource,
+    error,
+    local_directory,
+    resolve,
+)
 from tutr._schemas import validate_lock
 from tutr.course import ContractContext, CourseDefinition, CourseError, InstalledCourse
 
@@ -593,7 +599,13 @@ def install(
                     "The installed context differs from the requested context.",
                 )
             return installed
-    return install_resolved(root, resolve(source), context)
+    try:
+        resolved = resolve(source)
+    except GitReadError:
+        raise GitReadError(
+            "The Git source could not be fetched; check the URL and your access."
+        ) from None
+    return install_resolved(root, resolved, context)
 
 
 def install_resolved(
