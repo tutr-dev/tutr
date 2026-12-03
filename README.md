@@ -1,72 +1,117 @@
-# Tutr
+<div align="center">
 
-Tutr turns the agent you already use into a one-to-one tutor.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+  <img alt="Tutr: turn the agent you already use into a one-to-one tutor." src=".github/assets/banner-light.svg" width="100%">
+</picture>
+
+An open SDK and CLI that run [Agent Courses](https://github.com/agentcourses/agentcourses) inside Claude Code, Codex and other agent hosts, with durable, truthful progress.
+
+[![CI](https://github.com/tutr-dev/tutr/actions/workflows/gates.yml/badge.svg?branch=main)](https://github.com/tutr-dev/tutr/actions/workflows/gates.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](pyproject.toml)
+[![Agent Courses 0.1](https://img.shields.io/badge/Agent%20Courses-0.1-informational.svg)](https://github.com/agentcourses/agentcourses)
+[![Status: early release](https://img.shields.io/badge/status-early%20release-orange.svg)](CHANGELOG.md)
+
+[Quick start](#quick-start) ·
+[Write a course](#write-a-course) ·
+[SDK](#build-on-the-sdk) ·
+[Docs](#documentation) ·
+[Contributing](#contributing)
+
+</div>
+
+---
+
+Tutr teaches by doing.
 You work on something real in your own folder, one step at a time.
-The tutor teaches and builds alongside you, while you make the decisions and explain your choices.
-Courses are plain Markdown folders in the open [Agent Courses](https://github.com/agentcourses/agentcourses) format.
+Your agent teaches each step and builds alongside you, while you make the decisions and explain your choices.
+Tutr keeps the course state, decides what counts as progress and tells the agent what to do next.
 
-This repository holds the Tutr SDK and CLI, distributed on PyPI as `tutr-dev`, and the Tutr plugin for Claude Code and Codex.
-Everything here is [Apache-2.0](LICENSE).
+```console
+$ tutr course add ./examples/minimal
+Added course minimal.
 
-> **Status:** `0.1.0` is an early release.
-> It supports macOS and Linux, and teaches through Claude Code and Codex.
-> Host qualification is unfinished: Tutr trusts the host to report checks and learner replies honestly.
-> `tutr-dev` is not on PyPI yet. Until it is, run Tutr from GitHub with `uvx --from git+https://github.com/tutr-dev/tutr tutr`, and set `TUTR_FROM=git+https://github.com/tutr-dev/tutr` for the plugin.
+$ tutr start minimal
+Started minimal, which is at lesson intro, step goal.
 
-## Learn with your agent
+Choose a small goal for your project.
+
+$ tutr progress minimal
+minimal is at lesson intro, step goal; 0 of 3 lessons passed, 0 skipped, 3 left (intro, make, finish); 0 objectives evidenced, host-attested assurance; current streak: 0 days. Earned badges: none.
+```
+
+## Why Tutr
+
+- **Courses are plain Markdown.** A course is a folder of `COURSE.md` and `LESSON.md` files in the open Agent Courses format. You can review it, diff it and fork it.
+- **Bring your own agent.** Tutr runs inside the agent you already pay for. It pays for no inference and runs no learner code itself.
+- **Progress is honest.** An objective counts as met only when its evidence and the learner's own decisions are reported. Skipped work never shows as passed.
+- **State stays local.** Sessions live in your folder's `.agents/` directory, survive restarts and need no account.
+- **Agents get one clear next step.** Every command can return a JSON envelope with the current step, the legal actions and advice for the agent.
+
+## Quick start
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
-You never install Tutr by hand: the plugin runs it through uv.
+The plugin runs Tutr through uv, so there is nothing else to install.
 
-In Claude Code:
+**Claude Code**
 
 ```text
 /plugin marketplace add tutr-dev/tutr
 /plugin install tutr@tutr-dev
 ```
 
-In Codex, add the marketplace, then install `tutr` from `/plugins`:
+**Codex**: add the marketplace, then install `tutr` from `/plugins`.
 
 ```text
 codex plugin marketplace add tutr-dev/tutr
 ```
 
-Then ask your agent to "start the Tutr example".
+Then ask your agent to **"start the Tutr example"**.
 It teaches you to write a prompt you can reuse, in a folder you choose.
-The tutor teaches each step, waits for your decisions, and credits only your own replies.
-Your progress stays in your folder's `.agents/` directory.
-To carry on in a new conversation, ask your agent to "resume my Tutr course".
-See [the plugin guide](plugins/tutr/README.md) for details.
+To pick up later in a new conversation, ask it to **"resume my Tutr course"**.
+The [plugin guide](plugins/tutr/README.md) has the details.
+
+> [!NOTE]
+> `tutr-dev` is not on PyPI yet.
+> Until it is, run the CLI with `uvx --from git+https://github.com/tutr-dev/tutr tutr`, and set `TUTR_FROM=git+https://github.com/tutr-dev/tutr` for the plugin.
 
 ## Write a course
 
-A course is a folder with a `COURSE.md` and one folder per lesson, each with a `LESSON.md`:
+A course is a folder with a `COURSE.md` and one folder per lesson, each with a `LESSON.md`.
+Each lesson declares its objectives, checks and assessments in its frontmatter.
 
 ```text
 my-course/
-  COURSE.md
-  intro/
-    LESSON.md
-  make/
-    LESSON.md
-    starter/
-      plan.md
-  finish/
-    LESSON.md
-    tutor/
-      rubric.md
+├── COURSE.md
+├── intro/
+│   └── LESSON.md
+├── make/
+│   ├── LESSON.md
+│   └── starter/
+│       └── plan.md
+└── finish/
+    ├── LESSON.md
+    └── tutor/
+        └── rubric.md
 ```
 
-Each lesson declares its own checks, objectives and assessments in its frontmatter.
-Scaffold a course and validate it with the CLI:
+Scaffold a course and validate it:
 
-```bash
-uvx --from tutr-dev tutr course init my-course --title "My first course"
-uvx --from tutr-dev tutr course validate my-course
+```console
+$ uvx --from tutr-dev tutr course init my-course --title "My first course"
+Scaffolded course my-course.
+Created COURSE.md
+Created intro/LESSON.md
+Created intro/tutor/rubric.md
+
+$ uvx --from tutr-dev tutr course validate my-course
+Course my-course is valid.
 ```
 
-Then ask your agent to start the course from that folder; the plugin adds local folders as well as GitHub sources.
-The [examples](examples/) show a minimal course, a quiz with reteaching and a course-wide tutor style.
+Then ask your agent to start the course from that folder.
+The plugin installs local folders as well as GitHub and Git sources.
+The [examples](examples/) show a [minimal course](examples/minimal/), a [quiz with reteaching](examples/quiz-reteach/) and a [course-wide tutor style](examples/reusable-prompt/).
 
 ## Build on the SDK
 
@@ -80,24 +125,36 @@ from tutr.course import HOST_ATTESTED_01, open_course
 
 course = open_course(Path("examples/minimal"), context=HOST_ATTESTED_01)
 print(course.summary["name"], [lesson.id for lesson in course.lessons])
+# minimal ['intro', 'make', 'finish']
 ```
 
-Python 3.12 is supported. The distribution is `tutr-dev`; the import and command are `tutr`.
+The distribution is `tutr-dev`; the import and the command are `tutr`.
+Python 3.12 is supported.
 
 ## Documentation
 
 | Guide | What it covers |
 | --- | --- |
-| [The learner command line](docs/cli.md) | Every `tutr` command, its JSON envelope and exit codes. |
+| [Command line](docs/cli.md) | Every `tutr` command, its JSON envelope and exit codes. |
 | [Reading and installing courses](docs/sdk.md) | Opening, validating, pinning and preparing courses through the SDK. |
 | [Teaching sessions](docs/sessions.md) | Typed actions, host services, learner gates, progress and recovery. |
 | [Command checks](docs/commands.md) | Running declared command checks through a host's permissions. |
 | [Course upgrades](docs/upgrades.md) | Previewing changed course content and accepting it. |
-| [The Tutr plugin](plugins/tutr/README.md) | How the Claude Code and Codex plugin runs Tutr. |
+| [Plugin](plugins/tutr/README.md) | How the Claude Code and Codex plugin runs Tutr. |
 | [Changelog](CHANGELOG.md) | What each release added and its known limits. |
+
+## Status
+
+`0.1.0` is an early release for macOS and Linux, teaching through Claude Code and Codex.
+The default `host-attested` profile trusts the host to report checks and learner replies honestly; it cannot independently prove where a reply came from.
+See the [changelog](CHANGELOG.md) for known limits.
 
 ## Contributing
 
 Bug reports, course-format questions and pull requests are welcome.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) to set up the checks, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+Tutr is licensed under [Apache-2.0](LICENSE).
