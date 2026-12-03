@@ -1,0 +1,18 @@
+name: Suggest an improvement
+description: An idea for Tutr, the CLI, the plugin or the SDK.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do as a learner, course author or host developer, and what got in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: The change you have in mind, and any alternatives you considered.
+    validations:
+      required: true
