@@ -82,6 +82,8 @@ Use the repository's examples instead of guessing the format:
 - [Reusable prompt](../examples/reusable-prompt/COURSE.md): practise and explain a prompt you can reuse.
 - [Quiz reteaching](../examples/quiz-reteach/COURSE.md): use a quiz to revisit a misconception.
 
+[Write lessons that teach](lessons.md) explains lesson anatomy, calls, checks, objectives, private rubrics and useful reteaching.
+
 Tutor rubrics and quiz keys are private teaching material.
 Do not show an unrestricted course definition directly to learners.
 Use audience-specific [session views](sessions.md) when building an integration.
@@ -99,4 +101,5 @@ Validation is local and read-only. It does not install a course or execute autho
 
 After editing the source, an existing installation still uses its pinned snapshot.
 Use an [explicit course upgrade](upgrades.md) to accept new content for an existing session.
+Before sharing, [preview in a separate workspace and publish a stable Git source](publishing.md).
 See the [Agent Courses specification](https://agentcourses.org) for the format and the [CLI reference](cli.md) for command options.

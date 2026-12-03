@@ -5,9 +5,9 @@ export function repositoryLinks() {
       if ((node.type === 'link' || node.type === 'definition') && node.url) {
         if (node.url.startsWith('../')) {
           node.url = 'https://github.com/tutr-dev/tutr/blob/main/' + node.url.slice(3);
-        } else if (/^\.?\/?[\w-]+\.md(?:#.*)?$/.test(node.url)) {
+        } else if (/^\.?\/?[\w-]+\.mdx?(?:#.*)?$/.test(node.url)) {
           const [file, hash] = node.url.replace(/^\.\//, '').split('#');
-          const slug = file.replace(/\.md$/, '');
+          const slug = file.replace(/\.mdx?$/, '');
           node.url = (slug === 'index' ? '/' : `/${slug}/`) + (hash ? `#${hash}` : '');
         }
       }

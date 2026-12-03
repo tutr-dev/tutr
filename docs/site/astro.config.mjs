@@ -29,10 +29,18 @@ export default defineConfig({
         { label: 'Start here', items: [
           { label: 'Overview', slug: '' },
           { label: 'Quickstart', slug: 'quickstart' },
+          { label: 'While you learn', slug: 'learning' },
+          { label: 'Course sources and GitHub', slug: 'course-sources' },
+          { label: 'Troubleshooting', slug: 'troubleshooting' },
           { label: 'How Tutr works', slug: 'concepts' },
         ] },
         { label: 'Write a course', items: [
           { label: 'Your first course', slug: 'authoring' },
+          { label: 'Write lessons that teach', slug: 'lessons' },
+          { label: 'Preview and publish', slug: 'publishing' },
+        ] },
+        { label: 'Build an integration', items: [
+          { label: 'SDK quickstart', slug: 'sdk' },
         ] },
         { label: 'Reference', items: [
           { label: 'Learner CLI', slug: 'cli' },

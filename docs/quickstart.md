@@ -11,6 +11,8 @@ The quickest way in is the plugin for Claude Code or Codex.
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads).
 Use a folder where you want to learn and save your work.
 The plugin fetches Tutr for you; you do not need a separate Python package install.
+Your host supplies its usual model, account and network access.
+The current SDK supports local POSIX workspaces on macOS and Linux; Windows is not a supported installation target.
 
 ## Add the plugin
 
@@ -48,6 +50,21 @@ If uv cannot start inside the sandbox, approve the launcher command and retry as
 
 Your workspace's `.agents/` folder retains the course pin and session progress.
 Return to the same folder and ask your agent to resume the course.
+See [while you learn](learning.md) for saved progress, project files and stopping safely.
+
+## Take a course from GitHub
+
+Courses do not need a manual clone.
+With the standalone CLI installed below, the current two-step route is:
+
+```bash
+tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
+tutr start reusable-prompt
+```
+
+Use the installed name that Tutr reports, not the repository name.
+For a publisher's course, follow their exact repository, tag and subfolder instructions.
+See [course sources and GitHub](course-sources.md) for pinned refs, authentication and local alternatives.
 
 ## What to expect
 
@@ -87,5 +104,6 @@ The [CLI reference](cli.md) covers project selection, JSON envelopes and the ful
 ## Next steps
 
 - [Write your first course](authoring.md) with a scaffold and a local validator.
+- [Troubleshoot setup](troubleshooting.md) without deleting your saved state.
 - [Explore the CLI](cli.md) to install courses and inspect progress.
-- [Integrate the SDK](sessions.md) to connect your own harness.
+- [Integrate the SDK](sdk.md) to connect your own harness.

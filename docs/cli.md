@@ -58,6 +58,8 @@ Invalid input exits 2 with the SDK's error code and all diagnostics in `findings
 
 ### Installing a course
 
+See [course sources and GitHub](course-sources.md) for supported source forms, pins and private-repository access.
+
 `tutr install https://github.com/example/my-course.git` pins an Agent Courses
 0.1 course in the current workspace. A repository can also contain a course in
 a subfolder; append `#folder` to select it. The existing
