@@ -85,7 +85,18 @@ to the envelope. Each entry contains `name`, `version` (or `null`),
 
 ### Starting a course
 
-From the same workspace, run:
+Start a GitHub course directly:
+
+```sh
+tutr start 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
+```
+
+HTTPS GitHub repository URLs, `github.com/OWNER/REPO`, `gh:OWNER/REPO` and `git+https://` forms work.
+Add `@TAG` or `@COMMIT` and `#FOLDER` selectors as needed.
+The first run pins the source; later runs of that source in the same workspace resume without fetching.
+See [course sources and GitHub](course-sources.md) for naming rules, credentials and source conflicts.
+
+You can still install separately, then start by the installed name:
 
 ```sh
 tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'

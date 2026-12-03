@@ -1,31 +1,30 @@
 ---
 title: Course sources and GitHub
-description: Install courses from GitHub, HTTPS Git repositories or local folders, with explicit pins and existing Git credentials.
+description: Start courses directly from GitHub, or install from HTTPS Git repositories and local folders with explicit pins.
 ---
 
 A course can live at a repository root, in a repository subfolder or on your machine.
 Tutr validates and retains its content before a session uses it.
 You do not need to clone a GitHub course by hand.
 
-## Install from GitHub
+## Start from GitHub
 
 From your learning workspace:
 
 ```bash
-tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
-tutr list
-tutr start reusable-prompt
+tutr start 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
 ```
 
+Tutr validates and installs the source, pins its snapshot and opens the first lesson's goal.
+The learner runs this short form themselves: the command is their consent to start.
+Run the same source again in the same workspace to resume without fetching.
 The example course is named `reusable-prompt`, matching its selected subfolder.
-For another course, use the installed name Tutr reports.
 Public repositories need no special Tutr login; private repositories use your configured Git credentials.
 
 GitHub shorthand is useful when sharing a course:
 
 ```bash
-tutr course add 'gh:owner/repository@v1.0.0#courses/my-course'
-tutr start my-course
+tutr start 'gh:owner/repository@v1.0.0#courses/my-course'
 ```
 
 Replace the owner, repository, tag, folder and course name with the publisher's values.
@@ -35,13 +34,30 @@ For a subfolder course, its `name` must match the last folder segment, such as `
 For example, `name: intro` belongs in an `intro` repository or an `#intro` subfolder, not at the root of `my-courses`.
 Quote sources containing `#` so your shell passes the complete reference.
 
+`tutr start 'github.com/owner/repository@v1.0.0#courses/my-course'` is another supported spelling.
+
+## Install separately for a host
+
+Hosts can retain the two-step acquisition and explicit, learner-confirmed start flow:
+
+```bash
+tutr course add 'gh:owner/repository@v1.0.0#courses/my-course'
+tutr start my-course --project own --confirmed-by learner --key start-1
+```
+
+Ask the learner before passing `--confirmed-by learner`, and use a project option the course actually declares.
+Use `tutr list` to find the installed name; it may differ from the repository name for a subfolder course.
+For a separate learner-run install, `tutr install SOURCE` followed by `tutr start NAME` remains available.
+
 ## Supported source forms
 
 | Source | Example | Command |
 | --- | --- | --- |
 | Local course | `./my-course` | `tutr course add ./my-course` |
-| GitHub default branch | `gh:owner/repository` | `tutr course add 'gh:owner/repository'` |
-| GitHub tag and subfolder | `gh:owner/repository@v1.0.0#courses/my-course` | `tutr course add 'gh:owner/repository@v1.0.0#courses/my-course'` |
+| GitHub HTTPS | `https://github.com/owner/repository` | `tutr start 'https://github.com/owner/repository'` |
+| GitHub short URL | `github.com/owner/repository` | `tutr start 'github.com/owner/repository'` |
+| GitHub default branch | `gh:owner/repository` | `tutr start 'gh:owner/repository'` |
+| GitHub tag and subfolder | `gh:owner/repository@v1.0.0#courses/my-course` | `tutr start 'gh:owner/repository@v1.0.0#courses/my-course'` |
 | HTTPS Git repository | `https://example.com/team/my-course.git` | `tutr install 'https://example.com/team/my-course.git'` |
 | HTTPS tag and subfolder | `git+https://example.com/team/repository@v1.0.0#courses/my-course` | `tutr course add 'git+https://example.com/team/repository@v1.0.0#courses/my-course'` |
 
@@ -49,6 +65,7 @@ An `@revision` is a tag or full commit ID, not a branch name.
 Omitting it resolves the repository's default `HEAD` once.
 Use a reviewed release tag for a readable command, or a full commit for an immutable source reference.
 The resolved commit and captured content identify what was actually installed.
+An existing course pin is not silently replaced by another source or revision with different content; Tutr refuses the conflict.
 
 SSH, SCP-style refs, ZIP downloads, GitHub `/tree/` browser URLs and Git submodules are not supported course sources.
 Use the repository's HTTPS clone URL or GitHub shorthand instead.
@@ -88,11 +105,11 @@ Use an [upgrade preview and learner acceptance](upgrades.md) through an SDK inte
 
 ```json
 {
-  "intro": "https://github.com/example/my-course.git"
+  "starter-course": "https://github.com/example/my-course.git"
 }
 ```
 
-Set `TUTR_COURSE_REGISTRY` to that file's path and run `tutr install intro`.
+Set `TUTR_COURSE_REGISTRY` to that file's path and run `tutr install starter-course`.
 The alias is not a hosted catalogue or trust guarantee.
 Continue using the course's installed name, which may differ from the alias.
 

@@ -55,16 +55,17 @@ See [while you learn](learning.md) for saved progress, project files and stoppin
 ## Take a course from GitHub
 
 Courses do not need a manual clone.
-With the standalone CLI installed below, the current two-step route is:
+With [the standalone CLI installed](#use-the-cli-instead), start a GitHub course in one command:
 
 ```bash
-tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
-tutr start reusable-prompt
+tutr start 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
 ```
 
-Use the installed name that Tutr reports, not the repository name.
+Tutr installs and pins the source, then opens the first goal.
+Run the same source again in the same workspace to resume from the saved snapshot without fetching.
+`github.com/owner/repository` and `gh:owner/repository` also work, with optional `@tag` or `@commit` and `#folder` selectors.
 For a publisher's course, follow their exact repository, tag and subfolder instructions.
-See [course sources and GitHub](course-sources.md) for pinned refs, authentication and local alternatives.
+See [course sources and GitHub](course-sources.md) for authentication and the separate install/start flow for hosts.
 
 ## What to expect
 
@@ -78,15 +79,17 @@ See [how Tutr works](concepts.md) for the boundaries.
 
 ## Use the CLI instead
 
-For authors and integrators, install the released CLI with uv:
+For authors and integrators, install the CLI from Git with uv:
 
 ```bash
-uv tool install --python 3.12 tutr-dev==0.1.0
+uv tool install --python 3.12 'git+https://github.com/tutr-dev/tutr.git'
 tutr --help
 ```
 
 The distribution is `tutr-dev`; the command and Python import are `tutr`.
 Python 3.12 is required. Node is only needed to develop this repository or build these docs.
+These docs track the current repository. From an existing checkout, `uv tool install --python 3.12 .` is the local alternative.
+Git must be able to read the repository; private access requires configured credentials.
 
 From a checkout of [the Tutr repository](https://github.com/tutr-dev/tutr), try:
 

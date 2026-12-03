@@ -24,7 +24,7 @@ The plugin uses its own launcher; it does not require a globally installed `tutr
 For the standalone CLI:
 
 ```bash
-uv tool install --python 3.12 tutr-dev==0.1.0
+uv tool install --python 3.12 'git+https://github.com/tutr-dev/tutr.git'
 tutr --version
 ```
 
