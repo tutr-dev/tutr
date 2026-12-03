@@ -20,6 +20,7 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr list` | Lists installed courses alphabetically, with their version, identity and pinned source. |
 | `tutr start COURSE` | Starts a course and shows the first lesson's goal, or resumes the existing session. |
 | `tutr start ./COURSE-FOLDER` | Installs a local course and starts it at the first goal, or resumes the existing session. |
+| `tutr start GIT-SOURCE` | Installs a course from Git and starts it at the first goal, or resumes the existing session. |
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | On the learner's behalf, starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
@@ -93,7 +94,22 @@ Starting again from the same unchanged folder reuses the installed course and re
 If your workspace is the course folder or a folder inside it, Tutr resumes from the installed snapshot even after workspace files change.
 After installation, you can also start by name without the source folder.
 
-For a remote course, install and start by name from the same workspace:
+Start a course from GitHub in one command too:
+
+```sh
+tutr start 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
+```
+
+Use a credential-free HTTPS repository URL (with or without `.git`),
+`github.com/OWNER/REPO`, or `gh:OWNER/REPO`. The `git+https://` form also works.
+Add `@TAG` or `@COMMIT` to select an exact version and
+`#FOLDER` to select a course in a repository subfolder. Without a revision,
+Tutr pins the repository's default HEAD on the first run.
+Run the same source again in the same workspace to resume from the pinned
+snapshot without fetching. Another source or revision with different content
+for the same course name does not replace the existing pin.
+
+You can still install a Git source separately and start it by name:
 
 ```sh
 tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
