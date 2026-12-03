@@ -90,6 +90,9 @@ Defaults allow 128 files, 262144 bytes per file and 1048576 bytes total.
 Providers enforce scope, exclusions and limits at every actual read, including descendants and filesystem races.
 Only complete inspection can pass or fail; incomplete inspection returns `error`.
 Core derives `observed` attribution and retains no raw observed content.
+For a failed observation, both `ObservationResult` and `CheckReport` accept optional `detail`: a non-sensitive factual summary of up to 240 printable characters.
+Tutr records this detail locally and includes it in tutor `observed-<check-id>` content and relevant refusals, but not in portable progress.
+Do not include raw file content, private learner input or instructions.
 Metadata preflight is not kernel isolation or independent host qualification.
 
 A configured native observer takes precedence and never falls back to compatibility evidence reporting.
@@ -189,4 +192,5 @@ Quiz delivery position survives reopening without changing recorded progress.
 
 Errors use `CourseError.code` and stable findings.
 Examples include `stale_revision`, `request_conflict`, `invalid_action`, `invalid_admission`, `unsupported_capability` and `invalid_context`.
+When required checks block lesson completion or explain-back judgement, `invalid_action` includes the `required-checks-pending` finding with the unmet requirements and repair path.
 Callback failures produce a bounded `host_error`; private callback text is not retained in learning records.

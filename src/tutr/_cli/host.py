@@ -55,6 +55,7 @@ class CliHost:
     confirmed_by: str | None = None
     attest_no_edits: bool = False
     observed: Observed | None = None
+    observed_detail: str | None = None
     judged: tuple[int, int] | None = None
     unconfirmed_gates: list[str] = field(default_factory=list[str])
     uncredited_calls: list[str] = field(default_factory=list[str])
@@ -84,7 +85,9 @@ class CliHost:
         if result is None:
             return CheckReport(request.binding, "not-run")
         evidence = "observed" if result in {"pass", "fail"} else None
-        return CheckReport(request.binding, result, evidence)
+        return CheckReport(
+            request.binding, result, evidence, detail=self.observed_detail
+        )
 
     def judge(self, request: JudgementRequest) -> JudgementReport:
         # Without the agent's judgement, report nothing met of no criteria,

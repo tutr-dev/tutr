@@ -16,6 +16,7 @@ from tutr._engine.models import (
     SessionView,
 )
 from tutr._engine.outcomes import check_outcomes, judgement_outcomes
+from tutr._engine.steps import pending_checks
 from tutr._engine.streaks import measure_streak
 from tutr._storage.models import StoredView
 from tutr.course import CourseDefinition, LessonDefinition
@@ -106,7 +107,16 @@ def render(
     if lesson is not None:
         position = Position(lesson.id, record["position"]["step"])
         content["Goal"] = lesson.sections["Goal"]
+        entry = record["lessons"][lesson.id]
+        if position.step in {"check", "explain-back"}:
+            passed = entry.get("explain", {}).get("passed") is True
+            feedback["ready_to_advance"] = (
+                position.step == "check" or passed
+            ) and not pending_checks(lesson, entry)
         if audience == "tutor":
+            for check_id, report in entry.get("checks", {}).items():
+                if "detail" in report:
+                    content[f"observed-{check_id}"] = report["detail"]
             section = {"build": "Build", "explain-back": "Explain back"}.get(
                 position.step
             )
