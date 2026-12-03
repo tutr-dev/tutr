@@ -1145,10 +1145,14 @@ class CourseStore:
             elif outcome["by"] == "learner":
                 data.update(provenance="host-attested", admission=marker)
         elif operation == "check":
-            if set(outcome) - {"result", "evidence"} or "result" not in outcome:
+            if (
+                set(outcome) - {"result", "evidence", "detail"}
+                or "result" not in outcome
+            ):
                 refuse(
                     "invalid_action",
-                    "A check outcome contains only result and evidence kind.",
+                    "A check outcome contains only result, evidence kind "
+                    "and optional observation detail.",
                 )
             data.update(kind="check-run", check=binding["target"], **dict(outcome))
             if outcome["result"] in {"pass", "fail"}:

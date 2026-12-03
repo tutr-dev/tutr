@@ -5,7 +5,7 @@ from copy import deepcopy
 from datetime import datetime
 from typing import Any
 
-from tutr._engine.steps import steps
+from tutr._engine.steps import pending_checks, steps
 from tutr._storage.events import LESSON_KINDS
 from tutr._storage.models import Milestones, initial_record, refuse
 from tutr.course import CourseDefinition, LessonDefinition
@@ -261,6 +261,9 @@ class Replay:
         value = entry.setdefault("checks", {}).setdefault(check.id, {"runs": 0})
         value["last"] = event["result"]
         value["runs"] += event["result"] in {"pass", "fail"}
+        value.pop("detail", None)
+        if "detail" in event:
+            value["detail"] = event["detail"]
         return True
 
     def _settle(
@@ -323,11 +326,7 @@ class Replay:
 
 
 def passes(lesson: LessonDefinition, entry: Mapping[str, Any]) -> bool:
-    if any(
-        entry.get("checks", {}).get(check.id, {}).get("last") != "pass"
-        for check in lesson.checks
-        if check.required
-    ):
+    if pending_checks(lesson, entry):
         return False
     return (
         "Explain back" not in lesson.sections
