@@ -22,7 +22,7 @@ from tutr._cli.envelope import (
 )
 from tutr._cli.host import CliHost, request_key
 from tutr._cli.registry import install_source
-from tutr._course.install import installed_pins
+from tutr._course.install import install_for_local_start, installed_pins
 from tutr._course.reader import is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr._engine.checks import valid_observed_detail
@@ -367,9 +367,11 @@ def parser() -> Parser:
         "list", parents=[common], help="list the courses installed in the workspace"
     ).set_defaults(handler=list_courses)
     start = commands.add_parser(
-        "start", parents=[common], help="start or resume an installed course"
+        "start", parents=[common], help="start or resume a course by name or local path"
     )
-    start.add_argument("course", metavar="COURSE")
+    start.add_argument(
+        "course", metavar="COURSE", help="an installed name or a path like ./course"
+    )
     start.add_argument(
         "--project",
         metavar="CHOICE",
@@ -574,9 +576,18 @@ def list_courses(options: argparse.Namespace, _host: CliHost) -> Envelope:
 
 def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
     """Start directly, or relay the learner's choice under explicit retry keys."""
-    if options.key is None:
-        return start_for_learner(options, host)
     course: str = options.course
+    workspace: str = options.workspace
+    if options.key is None:
+        if ("/" in course or course in {".", ".."}) and not is_remote_source(course):
+            try:
+                installed = install_for_local_start(
+                    course.rstrip("/") or "/", workspace=workspace
+                )
+            except CourseError as error:
+                return refused(error, course=None)
+            course = installed.course.summary["name"]
+        return start_for_learner(course, workspace, host)
     if not host.confirmed:
         return Envelope(
             code="confirmation_required",
@@ -655,10 +666,8 @@ def learner_start_actions(
     return steps
 
 
-def start_for_learner(options: argparse.Namespace, host: CliHost) -> Envelope:
+def start_for_learner(course: str, workspace: str, host: CliHost) -> Envelope:
     """A direct learner invocation starts at the goal or reads committed state."""
-    course: str = options.course
-    workspace: str = options.workspace
     host.confirmed_by = "learner"
     starter = ""
     warnings: tuple[Notice, ...] = ()

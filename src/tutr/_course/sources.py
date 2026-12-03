@@ -218,7 +218,7 @@ def fetch_git(source: str, *, project: bool = False) -> ResolvedSource:
         return ResolvedSource(entries, name, source, commit, metadata, directories)
 
 
-def resolve(source: str | os.PathLike[str]) -> ResolvedSource:
+def local_directory(source: str | os.PathLike[str]) -> Path:
     raw = os.fspath(source)
     if isinstance(source, str) and raw.startswith("./"):
         schema = SCHEMAS["course"]["$defs"]["projectOption"]["anyOf"][1]
@@ -229,8 +229,6 @@ def resolve(source: str | os.PathLike[str]) -> ResolvedSource:
                 "req-source-reference",
                 "The local selector is malformed.",
             )
-    if raw.startswith(("gh:", "git+")):
-        return fetch_git(raw)
     if not raw or ":" in raw:
         error(
             "invalid_source",
@@ -249,10 +247,18 @@ def resolve(source: str | os.PathLike[str]) -> ResolvedSource:
                     "req-source-reference",
                     "A local selector escapes its invocation directory.",
                 )
-        return ResolvedSource(snapshot(resolved), resolved.name, "local", None)
+        return resolved
     except (OSError, RuntimeError):
         error(
             "invalid_source",
             "req-source-reference",
             "The local source could not be read.",
         )
+
+
+def resolve(source: str | os.PathLike[str]) -> ResolvedSource:
+    raw = os.fspath(source)
+    if raw.startswith(("gh:", "git+")):
+        return fetch_git(raw)
+    directory = local_directory(source)
+    return ResolvedSource(snapshot(directory), directory.name, "local", None)
