@@ -1,4 +1,7 @@
-# The learner command line
+---
+title: The learner command line
+description: Install, validate and start courses, and drive learner sessions through the Tutr CLI.
+---
 
 Learners can install, list and start courses directly.
 An agent teaches an installed course by running `tutr` commands on the learner's behalf.

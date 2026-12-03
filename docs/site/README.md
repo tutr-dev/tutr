@@ -1,0 +1,72 @@
+# Tutr documentation site
+
+This Astro/Starlight site builds the Markdown guides in `docs/` for `https://docs.tutr.dev`.
+It is a static site, with client-side Pagefind search and no backend or hosted search service.
+
+## Work locally
+
+Use Node **22.23.5** (pinned in `.node-version`) and npm.
+Astro needs a newer Node patch than the SDK's check tools; the Python gate's Node pin stays unchanged.
+From this directory:
+
+```bash
+npm ci
+npm run dev
+```
+
+The development server prints its address and port.
+For another port, pass `-- --port PORT`.
+Search is indexed during the production build, so use the built preview to check real search results:
+
+```bash
+npm run check
+npm run build
+npm run preview
+```
+
+The build also checks local links and heading anchors in the generated HTML.
+CI runs these checks separately from the unchanged root `make check` gate and uploads `tutr-docs` as a build artifact.
+No workflow publishes the site or changes DNS.
+
+## Edit the docs
+
+The content loader reads `../*.md` and `../*.mdx` directly.
+There is one copy of each guide, shared by GitHub and the site.
+Use `title` and `description` frontmatter; the site supplies the page's H1 from `title`.
+Navigation is explicit in `astro.config.mjs`.
+
+In Markdown, keep guide links relative, such as `[CLI](cli.md)`.
+The remark plugin turns these into site routes at build time, preserving heading fragments.
+Links beginning `../` point to repository material on GitHub instead.
+Run the build after changing links or headings.
+
+## Brand provenance
+
+The theme follows `tutr-dev/platform`'s `packages/brand/src/theme.css`, `fonts.css`, `logo.svg` and `favicon.svg`.
+The logo and favicon are copied verbatim; `src/styles/brand.css` maps the eclipse palette into Starlight variables.
+Host Grotesk is self-hosted through the pinned Fontsource package.
+The site is dark-only, matching tutr.dev, and does not request fonts from Google.
+The decorative hero uses the same overlapping sun and ring motif.
+Keep these assets and values aligned when the GTM brand changes.
+The docs build does not depend on access to the platform repository.
+
+## Hosting at docs.tutr.dev
+
+The owner must approve publication before connecting a production host or DNS.
+This change prepares the build only.
+
+For a static host such as Cloudflare Pages, configure:
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `docs/site` |
+| Node version | `22.23.5` |
+| Install command | `npm ci` |
+| Build command | `npm run check && npm run build` |
+| Output directory | `dist` |
+| Custom domain, after approval | `docs.tutr.dev` |
+
+Serve `404.html` as the not-found page; do not use an SPA fallback.
+Keep the `_astro/` and `pagefind/` directories in the published output.
+The canonical site URL and sitemap use `https://docs.tutr.dev`.
+For a separately indexed staging site, change `site` in the Astro config before building.

@@ -1,4 +1,7 @@
-# Preview and accept course upgrades
+---
+title: Preview and accept course upgrades
+description: Upgrade pinned courses while preserving learner files and truthful progress.
+---
 
 An upgrade starts a new course generation from the exact authored bytes shown in a preview.
 It keeps the selected project, learner files and earlier progress with its original attribution.

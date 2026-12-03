@@ -1,0 +1,91 @@
+---
+title: Start learning with Tutr
+description: Add the Tutr plugin to Claude Code or Codex and start an example course.
+---
+
+Tutr turns your agent into a tutor that follows a course, checks your work and remembers your progress.
+The quickest way in is the plugin for Claude Code or Codex.
+
+## Before you start
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads).
+Use a folder where you want to learn and save your work.
+The plugin fetches Tutr for you; you do not need a separate Python package install.
+
+## Add the plugin
+
+### Claude Code
+
+Run these commands inside Claude Code:
+
+```text
+/plugin marketplace add tutr-dev/tutr
+/plugin install tutr@tutr-dev
+```
+
+### Codex
+
+Add the marketplace from your terminal:
+
+```bash
+codex plugin marketplace add tutr-dev/tutr
+```
+
+Then open `/plugins` in Codex and install `tutr` from the `tutr-dev` marketplace.
+
+## Start your first course
+
+Ask your agent:
+
+```text
+Start the Tutr example.
+```
+
+The agent installs the example and guides you through its first lesson.
+Approve the Tutr launcher command when your host asks.
+Keep the host's permission checks enabled.
+If uv cannot start inside the sandbox, approve the launcher command and retry as instructed.
+
+Your workspace's `.agents/` folder retains the course pin and session progress.
+Return to the same folder and ask your agent to resume the course.
+
+## What to expect
+
+The tutor introduces a goal, waits for your agreement and helps you do the work.
+Checks and explain-back steps record evidence of what you can do, rather than just marking content as read.
+Hints and quizzes help you practise; they do not award objective credit on their own.
+
+Tutr trusts the host to relay your replies and report checks honestly.
+It does not independently verify who is typing or qualify the host's security controls.
+See [how Tutr works](concepts.md) for the boundaries.
+
+## Use the CLI instead
+
+For authors and integrators, install the released CLI with uv:
+
+```bash
+uv tool install --python 3.12 tutr-dev==0.1.0
+tutr --help
+```
+
+The distribution is `tutr-dev`; the command and Python import are `tutr`.
+Python 3.12 is required. Node is only needed to develop this repository or build these docs.
+
+From a checkout of [the Tutr repository](https://github.com/tutr-dev/tutr), try:
+
+```bash
+tutr course validate examples/minimal
+tutr course add ./examples/minimal
+tutr list
+tutr start minimal
+tutr progress minimal
+```
+
+`tutr start` shows the lesson goal; the agent or host drives the teaching steps.
+The [CLI reference](cli.md) covers project selection, JSON envelopes and the full session workflow.
+
+## Next steps
+
+- [Write your first course](authoring.md) with a scaffold and a local validator.
+- [Explore the CLI](cli.md) to install courses and inspect progress.
+- [Integrate the SDK](sessions.md) to connect your own harness.

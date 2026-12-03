@@ -1,4 +1,7 @@
-# Command checks through a host
+---
+title: Command checks through a host
+description: Connect authored command checks to native host permission and execution services.
+---
 
 The SDK can dispatch a declared command check through supplied permission and execution services.
 It binds the result to the installed course, lesson, check, generation and original operation.

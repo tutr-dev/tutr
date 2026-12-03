@@ -1,4 +1,7 @@
-# Teaching through the SDK
+---
+title: Teaching through the SDK
+description: Open durable tutoring sessions, supply host services and apply typed teaching actions.
+---
 
 The session SDK applies teaching actions to one installed course and resumes its durable history.
 It supports the explicit `HOST_ATTESTED_01` context.

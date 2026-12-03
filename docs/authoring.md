@@ -1,0 +1,102 @@
+---
+title: Write your first course
+description: Scaffold, edit and validate an Agent Courses 0.1 course with Tutr.
+---
+
+An Agent Course is a folder of Markdown files, not a hosted application.
+Use Tutr to scaffold a valid starting point, then add goals, practice and evidence.
+
+## Create a scaffold
+
+With [the CLI installed](quickstart.md#use-the-cli-instead), run:
+
+```bash
+tutr course init ./my-course --title "My first course"
+tutr course validate ./my-course --strict
+```
+
+The parent directory must exist, and `my-course` must be new or empty.
+The command creates `COURSE.md`, `intro/LESSON.md` and a tutor rubric.
+
+```text
+my-course/
+├── COURSE.md
+└── intro/
+    ├── LESSON.md
+    └── tutor/
+        └── rubric.md
+```
+
+## Describe the course
+
+The frontmatter in `COURSE.md` declares the format and course metadata.
+The course name must match its folder name.
+
+```markdown
+---
+spec: "0.1"
+name: my-course
+description: Explain one useful idea in your own words.
+version: 0.1.0
+license: Apache-2.0
+---
+
+# My first course
+
+## Outcome
+
+Explain one useful idea and when you would use it.
+
+## Lessons
+
+1. [Explain the idea](intro/LESSON.md)
+```
+
+Keep the scaffold's lesson and rubric as your starting point.
+Lesson IDs come from folder names, so renaming a folder changes its identity within the course.
+
+## Give the tutor a style
+
+Add optional Tutr metadata to the course frontmatter:
+
+```yaml
+metadata:
+  tutr:
+    tutor:
+      persona: A patient coach who helps learners test their own ideas.
+      tone: Warm, plainspoken and concise.
+```
+
+This guides the tutor's replies throughout the course.
+It does not change the goals or relax assessment rules.
+
+## Add practice and evidence
+
+Build lessons give the learner something to do.
+Demonstrate lessons ask the learner to explain their understanding against a private rubric.
+Checks can observe saved work or run through the host's command adapter.
+
+Use the repository's examples instead of guessing the format:
+
+- [Minimal course](../examples/minimal/COURSE.md): a goal, a short plan and explain-back.
+- [Reusable prompt](../examples/reusable-prompt/COURSE.md): practise and explain a prompt you can reuse.
+- [Quiz reteaching](../examples/quiz-reteach/COURSE.md): use a quiz to revisit a misconception.
+
+Tutor rubrics and quiz keys are private teaching material.
+Do not show an unrestricted course definition directly to learners.
+Use audience-specific [session views](sessions.md) when building an integration.
+
+## Validate, then try it
+
+```bash
+tutr course validate ./my-course --strict
+tutr course add ./my-course
+tutr start my-course
+```
+
+Validation is local and read-only. It does not install a course or execute authored commands.
+`--strict` also refuses warnings, so you can catch unknown optional fields before sharing the course.
+
+After editing the source, an existing installation still uses its pinned snapshot.
+Use an [explicit course upgrade](upgrades.md) to accept new content for an existing session.
+See the [Agent Courses specification](https://agentcourses.org) for the format and the [CLI reference](cli.md) for command options.
