@@ -21,7 +21,13 @@ from tutr._course.context import (
 )
 from tutr._course.identity import Entry, identity, snapshot
 from tutr._course.reader import read_entries
-from tutr._course.sources import ResolvedSource, error, resolve
+from tutr._course.sources import (
+    GitReadError,
+    ResolvedSource,
+    error,
+    local_directory,
+    resolve,
+)
 from tutr._schemas import validate_lock
 from tutr.course import ContractContext, CourseDefinition, CourseError, InstalledCourse
 
@@ -593,7 +599,18 @@ def install(
                     "The installed context differs from the requested context.",
                 )
             return installed
-    resolved = resolve(source)
+    try:
+        resolved = resolve(source)
+    except GitReadError:
+        raise GitReadError(
+            "The Git source could not be fetched; check the URL and your access."
+        ) from None
+    return install_resolved(root, resolved, context)
+
+
+def install_resolved(
+    root: Path, resolved: ResolvedSource, context: ContractContext | None
+) -> InstalledCourse:
     course = read_entries(resolved.entries, resolved.name, context=context)
     try:
         return publish(root, resolved, course)
@@ -609,6 +626,43 @@ def install(
             "req-install-store",
             "Installation could not be published; preserve its files for inspection.",
         )
+
+
+def install_for_local_start(source: str, *, workspace: str) -> InstalledCourse:
+    """Retain the original pin when starting writes into the source directory."""
+    root = workspace_root(workspace)
+    directory = local_directory(source)
+    name = directory.name
+    if not root.is_relative_to(directory) or not NAME.fullmatch(name) or len(name) > 64:
+        return install(source, workspace=root)
+
+    binding = safe_path(root, f".agents/course-installations/start-sources/{name}.json")
+    if binding.exists():
+        pin = next(
+            (row for row in read_lock(root)["courses"] if row["name"] == name),
+            None,
+        )
+        if pin is not None and pin["source"] == "local":
+            expected = {"path": str(directory), "identity": pin["identity"]}
+            if json_object(binding) == expected:
+                return verify(root, pin)
+
+    resolved = ResolvedSource(snapshot(directory), name, "local", None)
+    installed = install_resolved(root, resolved, None)
+    if installed.source == "local":
+        try:
+            atomic_json(
+                binding,
+                {"path": str(directory), "identity": installed.course.identity},
+                root=root,
+            )
+        except OSError:
+            error(
+                "recovery_required",
+                "req-install-store",
+                "The local start source could not be recorded.",
+            )
+    return installed
 
 
 def open_installed(name: str, *, workspace: str | os.PathLike[str]) -> InstalledCourse:
