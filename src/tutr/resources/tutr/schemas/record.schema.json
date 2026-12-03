@@ -124,6 +124,9 @@
                 "runs": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "detail": {
+                  "$ref": "https://tutr.dev/schemas/storage/0.1/common.schema.json#/$defs/observation-detail"
                 }
               },
               "required": [
@@ -510,6 +513,9 @@
                       "runs": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "detail": {
+                        "$ref": "https://tutr.dev/schemas/storage/0.1/common.schema.json#/$defs/observation-detail"
                       }
                     },
                     "required": [

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tutr._course.prepare import destination_path, installed_tree
-from tutr._engine.checks import host_call, same_request
+from tutr._engine.checks import host_call, same_request, valid_observed_detail
 from tutr._storage.models import refuse
 from tutr.course import CheckDefinition, CourseError, InstalledCourse
 from tutr.host import (
@@ -190,12 +190,16 @@ def observe(
         or not same_request(result.request, request)
         or type(result.result) is not str
         or result.result not in {"pass", "fail", "error", "not-run"}
+        or not valid_observed_detail(
+            result.detail, failed_observation=result.result == "fail"
+        )
     ):
         refuse("invalid_admission", "The observation does not match this operation.")
     return CheckReport(
         request.binding,
         result.result,
         "observed" if result.result in {"pass", "fail"} else None,
+        detail=result.detail,
     )
 
 
