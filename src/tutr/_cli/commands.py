@@ -98,9 +98,8 @@ VALUE_OPTIONS = (
 )
 
 STEP_ADVICE = {
-    "goal": f"State the goal as written, then wait for the learner to say they are "
-    f"ready before advancing; "
-    f"{LEARNER_REPLY}.",
+    "goal": "State the goal as written and offer a brief orientation or use `hint` "
+    "if the learner asks for help; advancing needs the learner's reply.",
     "build": f"Guide the learner through the build, then advance when they have "
     f"finished; {LEARNER_REPLY}.",
     "calls": f"Put each call to the learner and record their own answer with "
@@ -1009,6 +1008,19 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
             f"Explain-back passed. Run `tutr advance {course} advance` with "
             f"--attest-no-edits to finish {finish}; {NO_REPLY}."
         )
+    help = view.help
+    if (
+        view.position.step == "goal"
+        and help is not None
+        and (help.lesson, help.snapshot, help.generation)
+        == (view.position.lesson, view.snapshot, view.generation)
+    ):
+        guidance = (
+            "Adapt the hint for the learner and wait until they are ready"
+            if help.hint
+            else "Give a brief orientation from the goal and any build outline"
+        )
+        return f"{guidance}; advancing needs the learner's reply."
     return STEP_ADVICE[view.position.step]
 
 

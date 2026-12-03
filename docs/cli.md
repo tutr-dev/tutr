@@ -156,6 +156,7 @@ Rerun `tutr start` with the same key and a corrected project to finish.
 A verb missing a value it needs, or given one it does not use, is invalid input.
 
 At the goal step, state the authored goal as written and wait until the learner is ready.
+If they ask for help, offer a brief orientation or use `hint` without advancing.
 Teach the build before offering the quiz.
 `answer-quiz` and `quiz-N` content are available only at review.
 Each command accepts the current question, counted from 0.
