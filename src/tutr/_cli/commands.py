@@ -25,6 +25,7 @@ from tutr._cli.registry import install_source
 from tutr._course.install import installed_pins
 from tutr._course.reader import is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
+from tutr._engine.checks import valid_observed_detail
 from tutr.course import (
     HOST_ATTESTED_01,
     CourseError,
@@ -298,7 +299,18 @@ def add_check(check: Parser) -> None:
         choices=("pass", "fail", "error"),
         help="what the agent observed in the learner's saved work",
     )
+    check.add_argument(
+        "--detail", help="short, non-sensitive observation about a failed check"
+    )
+    check.set_defaults(validate=partial(check_options, check))
     check.set_defaults(handler=check_course)
+
+
+def check_options(command: Parser, options: argparse.Namespace) -> None:
+    if not valid_observed_detail(
+        options.detail, failed_observation=options.result == "fail"
+    ):
+        command.error("--detail needs --result fail and 1–240 printable characters")
 
 
 def start_options(command: Parser, options: argparse.Namespace) -> None:
@@ -891,6 +903,7 @@ def check_course(options: argparse.Namespace, host: CliHost) -> Envelope:
         for check in lesson.checks
     )
     host.observed = options.result if observed else None
+    host.observed_detail = options.detail if observed else None
     try:
         session = host.open(course, workspace=options.workspace)
         replayed = replays(
@@ -909,11 +922,12 @@ def check_course(options: argparse.Namespace, host: CliHost) -> Envelope:
             advice=COMMAND_CHECK_ADVICE if command else None,
         )
     warnings = (Notice("replayed", "Already applied under this key: check"),)
+    detail = view.content.get(f"observed-{options.check}") if not replayed else None
     return from_view(
         view,
         course=course,
         message=f"Reported check {options.check} as {options.result}; "
-        f"{course} {where(view)}.",
+        f"{course} {where(view)}." + (f" Observed: {detail}" if detail else ""),
         advice=advice(course, view),
         content=True,
         progress=True,
@@ -961,6 +975,18 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
         )
     if view.feedback.get("explain_retry") and "ExplainBack" in legal:
         return EXPLAIN_RETRY_ADVICE
+    if view.feedback.get("ready_to_advance"):
+        if view.position.step == "check":
+            return (
+                f"All required checks passed. Run `tutr advance {course} advance` "
+                "to enter review; "
+                f"{NO_REPLY} until review."
+            )
+        finish = "the course" if len(view.progress.remaining) == 1 else "the lesson"
+        return (
+            f"Explain-back passed. Run `tutr advance {course} advance` with "
+            f"--attest-no-edits to finish {finish}; {NO_REPLY}."
+        )
     return STEP_ADVICE[view.position.step]
 
 
@@ -1004,6 +1030,13 @@ def refused(
 def refusal_advice(error: CourseError, course: str | None) -> str:
     name = course or "the course"
     finding = error.findings[0].code
+    if finding == "required-checks-pending":
+        return (
+            "Use the requirement and any observation to name the smallest fix. "
+            f"With the learner's go-ahead, run `tutr advance {name} revise`, "
+            "then return to check and rerun only "
+            f"the outstanding checks before advancing; {LEARNER_REPLY}."
+        )
     if error.code == "recovery_required":
         return (
             f"Stop and tell the learner that {name}'s records need inspection "

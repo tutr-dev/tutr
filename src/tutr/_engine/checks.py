@@ -19,6 +19,16 @@ from tutr.host import (
 )
 
 
+def valid_observed_detail(detail: object, *, failed_observation: bool) -> bool:
+    return detail is None or (
+        failed_observation
+        and type(detail) is str
+        and 1 <= len(detail) <= 240
+        and bool(detail.strip())
+        and detail.isprintable()
+    )
+
+
 def host_call[Report](callback: Callable[[], Report]) -> Report:
     try:
         return callback()

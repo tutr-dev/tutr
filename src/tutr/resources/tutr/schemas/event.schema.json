@@ -855,6 +855,9 @@
               "checked",
               "observed"
             ]
+          },
+          "detail": {
+            "$ref": "https://tutr.dev/schemas/storage/0.1/common.schema.json#/$defs/observation-detail"
           }
         },
         "required": [
@@ -862,6 +865,15 @@
           "result"
         ],
         "allOf": [
+          {
+            "if": { "required": ["detail"] },
+            "then": {
+              "properties": {
+                "result": { "const": "fail" },
+                "evidence": { "const": "observed" }
+              }
+            }
+          },
           {
             "if": {
               "properties": {

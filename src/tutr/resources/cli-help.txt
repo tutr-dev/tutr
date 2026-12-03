@@ -38,9 +38,10 @@ Create or validate a local course, or teach an installed course:
       --met N --of N, the rubric criteria you judged met). Entering a lesson
       copies its starter files into the project, never overwriting any.
   tutr check COURSE CHECK --revision N --key KEY --confirmed-by learner
-             --result pass|fail|error
+             --result pass|fail|error [--detail TEXT]
       Report what you observed in the learner's saved work for an observed
-      check. Command checks are refused.
+      check. On failure, add a short, non-sensitive observation if known.
+      Command checks are refused.
 
 Learner commands take --workspace DIR (default: the current folder) and
 --attest-no-edits. All commands above take --json, which writes one JSON

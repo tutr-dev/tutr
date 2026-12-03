@@ -68,6 +68,7 @@ class CheckReport:
     binding: Binding
     result: Literal["pass", "fail", "error", "not-run"]
     evidence: Literal["checked", "observed"] | None = None
+    detail: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -188,6 +189,7 @@ class ObservationRequest:
 class ObservationResult:
     request: ObservationRequest
     result: Literal["pass", "fail", "error", "not-run"]
+    detail: str | None = field(default=None, repr=False)
 
 
 class Observation(Protocol):

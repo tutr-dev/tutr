@@ -1,0 +1,45 @@
+name: Report a bug
+description: Tutr, the CLI or the plugin did something wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The commands you ran, or what you asked your agent. Link or attach the course if you can.
+      placeholder: |
+        1. tutr course add ./my-course --json
+        2. tutr start my-course --json
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The JSON envelope or error. Remove anything private first.
+      render: text
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where you saw it
+      options:
+        - Claude Code plugin
+        - Codex plugin
+        - The tutr command line
+        - The Python SDK
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `tutr --version`, `uv --version` and `python --version`, and your OS.
+    validations:
+      required: true
