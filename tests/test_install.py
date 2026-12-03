@@ -507,6 +507,42 @@ def test_cli_start_from_github_refuses_to_replace_a_pin(
     assert lock.read_bytes() == before
 
 
+def test_cli_start_distinguishes_first_fetch_from_pinned_project_failure(
+    source, workspace, monkeypatch, capsys
+):
+    from tutr._course import sources
+
+    original = subprocess.run
+
+    def unavailable(args, **kwargs):
+        if "ls-remote" in args or "fetch" in args:
+            raise subprocess.CalledProcessError(128, args)
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(sources.subprocess, "run", unavailable)
+    monkeypatch.chdir(workspace)
+    assert main(["start", "gh:example/courses#starter-extension", "--json"]) == 4
+    unpinned = json.loads(capsys.readouterr().out)
+    assert unpinned["code"] == "source_unavailable"
+    assert unpinned["message"] == (
+        "The Git source could not be fetched; check the URL and your access."
+    )
+    assert not (workspace / ".agents/courses.lock").exists()
+
+    project = "git+https://github.com/example/project@" + "a" * 40
+    course_file = source / "COURSE.md"
+    course_file.write_text(
+        course_file.read_text().replace(
+            "project:\n- own\n- ./assets/starter", f"project: {project}"
+        )
+    )
+    install_course(source, workspace=workspace)
+    assert main(["start", "starter-extension", "--json"]) == 4
+    pinned = json.loads(capsys.readouterr().out)
+    assert pinned["code"] == "source_unavailable"
+    assert pinned["message"] == "The pinned Git source could not be read."
+
+
 def test_cli_install_and_start_then_resume(git_remote, workspace, monkeypatch, capsys):
     remote, _, _ = git_remote
     monkeypatch.chdir(workspace)

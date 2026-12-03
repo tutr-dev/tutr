@@ -26,6 +26,15 @@ class ResolvedSource:
     git_directories: frozenset[str] = frozenset()
 
 
+class GitReadError(CourseError):
+    def __init__(
+        self, message: str = "The pinned Git source could not be read."
+    ) -> None:
+        super().__init__(
+            "source_unavailable", Finding("req-source-fetch", "<source>", message)
+        )
+
+
 def error(code: str, finding: str, message: str, path: str = "<source>") -> Never:
     raise CourseError(code, Finding(finding, path, message)) from None
 
@@ -109,11 +118,7 @@ def run_git(args: list[str], cwd: Path) -> bytes:
             timeout=60,
         ).stdout
     except (OSError, subprocess.SubprocessError):
-        error(
-            "source_unavailable",
-            "req-source-fetch",
-            "The pinned Git source could not be read.",
-        )
+        raise GitReadError() from None
 
 
 def pinned_commit(url: str, selector: str, root: Path) -> str:
