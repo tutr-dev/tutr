@@ -5,11 +5,12 @@ build-backend = "uv_build"
 [project]
 name = "tutr-dev"
 version = "0.1.0"
-description = "Typed SDK and CLI foundation for Tutr"
+description = "Turn your coding agent into a one-to-one tutor for Agent Courses"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+keywords = ["agent-courses", "ai-tutor", "education", "claude-code", "codex", "learning"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -32,7 +33,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/tutr-dev/tutr"
+Homepage = "https://tutr.dev"
+Documentation = "https://github.com/tutr-dev/tutr/tree/main/docs"
 Repository = "https://github.com/tutr-dev/tutr"
 Issues = "https://github.com/tutr-dev/tutr/issues"
 Changelog = "https://github.com/tutr-dev/tutr/blob/main/CHANGELOG.md"
