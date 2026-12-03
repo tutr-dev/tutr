@@ -139,6 +139,11 @@ def render(
                     f"pass: {rubric.threshold} of {len(rubric.criteria)}\n\n"
                     + rubric.body
                 )
+        if position.step == "explain-back" and not terminal(record, lesson):
+            # A failed judgement stays recorded, so the follow-up survives reopening.
+            explained = entry.get("explain")
+            if explained is not None and not explained["passed"]:
+                feedback["explain_retry"] = True
         if position.step in {"build", "calls"}:
             for call in lesson.calls:
                 content["call-" + call.id] = call.ask

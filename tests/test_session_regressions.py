@@ -24,6 +24,7 @@ from tutr.session import (
     AnswerCall,
     AnswerQuiz,
     ExplainBack,
+    Position,
     PutCall,
     RequestHint,
     Revise,
@@ -280,6 +281,44 @@ def test_bounded_judgement_survives_apply_revision_review_and_reopen(
         assert PRIVATE_ATTEMPT not in json.dumps(asdict(view))
     assert len(host.judgements) == 1
     assert_private_absent(workspace, PRIVATE_ATTEMPT)
+
+
+def test_failed_judgement_asks_for_a_focused_follow_up_until_one_passes(setup):
+    workspace, host, journey = setup
+    journey.finish_review()
+    entered = journey.do(Advance())
+    assert "explain_retry" not in entered.feedback
+    host.met = 1
+    failed = journey.do(ExplainBack(PRIVATE_ATTEMPT))
+    resumed = Session.open(workspace, "quickstart", host.services())
+    for view in (
+        failed,
+        journey.session.view(),
+        resumed.view(),
+        resumed.view(audience="tutor"),
+    ):
+        assert view.position == Position("finish", "explain-back")
+        assert view.feedback["explain_retry"] is True
+        assert "ExplainBack" in view.legal_actions
+    assert "rubric" in resumed.view(audience="tutor").content
+    assert "rubric" not in resumed.view().content
+    host.met = 2
+    passed = journey.do(ExplainBack(PRIVATE_ATTEMPT))
+    assert passed.judgements[-1].passed is True
+    assert "explain_retry" not in passed.feedback
+    assert "explain_retry" not in journey.session.view(audience="tutor").feedback
+
+
+def test_skipping_a_failed_explain_back_clears_its_follow_up(setup):
+    _, host, journey = setup
+    journey.finish_review()
+    journey.do(Advance())
+    host.met = 1
+    assert journey.do(ExplainBack(PRIVATE_ATTEMPT)).feedback["explain_retry"] is True
+    skipped = journey.do(Skip())
+    assert skipped.progress.complete
+    assert "explain_retry" not in skipped.feedback
+    assert "explain_retry" not in journey.session.view(audience="tutor").feedback
 
 
 def make_build(journey):

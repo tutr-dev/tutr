@@ -112,6 +112,14 @@ STEP_ADVICE = {
     f"explain-back ends; ask its question and submit the learner's own answer with "
     f"explain-back; {LEARNER_REPLY}.",
 }
+EXPLAIN_RETRY_ADVICE = (
+    "The explanation did not pass. Pick one tutor-only rubric criterion it "
+    "missed, say what it already got right, and ask one focused question about "
+    "that criterion without revealing the rubric. If the earlier explanation is "
+    "not in this conversation, ask the explain-back question again instead. "
+    "Then submit the learner's whole revised explanation with explain-back; "
+    f"{LEARNER_REPLY}."
+)
 GATE_ADVICE = (
     "Ask the learner, then rerun with --confirmed-by learner and the same key "
     f"once they say yes; {LEARNER_REPLY}."
@@ -986,6 +994,8 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
             "Reteach from the lesson content and any quiz-reteach guidance, "
             f"then retry the same question; {LEARNER_REPLY}."
         )
+    if view.feedback.get("explain_retry") and "ExplainBack" in legal:
+        return EXPLAIN_RETRY_ADVICE
     if view.feedback.get("ready_to_advance"):
         if view.position.step == "check":
             return (
