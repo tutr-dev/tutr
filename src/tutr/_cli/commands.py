@@ -21,8 +21,8 @@ from tutr._cli.envelope import (
     with_feedback_notice,
 )
 from tutr._cli.host import CliHost, request_key
-from tutr._cli.registry import install_source
-from tutr._course.install import installed_pins
+from tutr._cli.registry import git_source, install_source
+from tutr._course.install import install_for_local_start, installed_pins
 from tutr._course.reader import is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr._engine.checks import valid_observed_detail
@@ -98,9 +98,8 @@ VALUE_OPTIONS = (
 )
 
 STEP_ADVICE = {
-    "goal": f"State the goal as written, then wait for the learner to say they are "
-    f"ready before advancing; "
-    f"{LEARNER_REPLY}.",
+    "goal": "State the goal as written and offer a brief orientation or use `hint` "
+    "if the learner asks for help; advancing needs the learner's reply.",
     "build": f"Guide the learner through the build, then advance when they have "
     f"finished; {LEARNER_REPLY}.",
     "calls": f"Put each call to the learner and record their own answer with "
@@ -113,6 +112,14 @@ STEP_ADVICE = {
     f"explain-back ends; ask its question and submit the learner's own answer with "
     f"explain-back; {LEARNER_REPLY}.",
 }
+EXPLAIN_RETRY_ADVICE = (
+    "The explanation did not pass. Pick one tutor-only rubric criterion it "
+    "missed, say what it already got right, and ask one focused question about "
+    "that criterion without revealing the rubric. If the earlier explanation is "
+    "not in this conversation, ask the explain-back question again instead. "
+    "Then submit the learner's whole revised explanation with explain-back; "
+    f"{LEARNER_REPLY}."
+)
 GATE_ADVICE = (
     "Ask the learner, then rerun with --confirmed-by learner and the same key "
     f"once they say yes; {LEARNER_REPLY}."
@@ -367,9 +374,15 @@ def parser() -> Parser:
         "list", parents=[common], help="list the courses installed in the workspace"
     ).set_defaults(handler=list_courses)
     start = commands.add_parser(
-        "start", parents=[common], help="start or resume an installed course"
+        "start",
+        parents=[common],
+        help="start or resume a course by name, local path or Git source",
     )
-    start.add_argument("course", metavar="COURSE")
+    start.add_argument(
+        "course",
+        metavar="COURSE",
+        help="an installed name, local path or Git source (e.g. gh:owner/repo)",
+    )
     start.add_argument(
         "--project",
         metavar="CHOICE",
@@ -572,11 +585,29 @@ def list_courses(options: argparse.Namespace, _host: CliHost) -> Envelope:
     )
 
 
+def learner_course_name(course: str, workspace: str, host: CliHost) -> str:
+    source = f"https://{course}" if course.startswith("github.com/") else course
+    if is_remote_source(source):
+        installed = host.install(git_source(source), workspace=workspace)
+    elif "/" in source or source in {".", ".."}:
+        installed = install_for_local_start(
+            source.rstrip("/") or "/", workspace=workspace
+        )
+    else:
+        return course
+    return installed.course.summary["name"]
+
+
 def start_course(options: argparse.Namespace, host: CliHost) -> Envelope:
     """Start directly, or relay the learner's choice under explicit retry keys."""
-    if options.key is None:
-        return start_for_learner(options, host)
     course: str = options.course
+    workspace: str = options.workspace
+    if options.key is None:
+        try:
+            name = learner_course_name(course, workspace, host)
+        except CourseError as error:
+            return refused(error, course=None)
+        return start_for_learner(name, workspace, host)
     if not host.confirmed:
         return Envelope(
             code="confirmation_required",
@@ -655,10 +686,8 @@ def learner_start_actions(
     return steps
 
 
-def start_for_learner(options: argparse.Namespace, host: CliHost) -> Envelope:
+def start_for_learner(course: str, workspace: str, host: CliHost) -> Envelope:
     """A direct learner invocation starts at the goal or reads committed state."""
-    course: str = options.course
-    workspace: str = options.workspace
     host.confirmed_by = "learner"
     starter = ""
     warnings: tuple[Notice, ...] = ()
@@ -965,6 +994,8 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
             "Reteach from the lesson content and any quiz-reteach guidance, "
             f"then retry the same question; {LEARNER_REPLY}."
         )
+    if view.feedback.get("explain_retry") and "ExplainBack" in legal:
+        return EXPLAIN_RETRY_ADVICE
     if view.feedback.get("ready_to_advance"):
         if view.position.step == "check":
             return (
@@ -977,6 +1008,19 @@ def advice(course: str, view: SessionView, options: Sequence[str] = ()) -> str:
             f"Explain-back passed. Run `tutr advance {course} advance` with "
             f"--attest-no-edits to finish {finish}; {NO_REPLY}."
         )
+    help = view.help
+    if (
+        view.position.step == "goal"
+        and help is not None
+        and (help.lesson, help.snapshot, help.generation)
+        == (view.position.lesson, view.snapshot, view.generation)
+    ):
+        guidance = (
+            "Adapt the hint for the learner and wait until they are ready"
+            if help.hint
+            else "Give a brief orientation from the goal and any build outline"
+        )
+        return f"{guidance}; advancing needs the learner's reply."
     return STEP_ADVICE[view.position.step]
 
 

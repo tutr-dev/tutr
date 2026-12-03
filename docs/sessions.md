@@ -190,6 +190,8 @@ If commit outcome is uncertain, inspect committed state and retry the original a
 A historical retry cannot release controls for a concurrent active assessment.
 The host asks open questions and judges only the pinned rubric; core cannot independently verify semantic judgement.
 A judge error creates no new grade or revision, and preserves any previously committed grade as historical evidence.
+After a failed judgement, explain-back views report `feedback["explain_retry"]`, which survives reopening.
+Follow up on one rubric criterion the explanation missed with one focused question, then judge the learner's whole revised explanation.
 Hints and quizzes create no objective credit.
 Quiz delivery position survives reopening without changing recorded progress.
 

@@ -11,10 +11,13 @@ The tutor should work from that saved record, not guess what you finished from c
 The tutor introduces the authored goal and waits for you to say you are ready.
 It teaches the idea before asking you to practise it or answer a quiz.
 You can ask for another example, a slower explanation or a hint.
+You can ask for help at the goal before agreeing to begin; a hint does not advance the lesson.
 
 Checks inspect work you have saved, or use a command through a capable host.
 An explain-back asks you to explain the idea in your own words against the course's rubric.
 The tutor must ask before entering or leaving explain-back; editing is paused during that assessment.
+If your explanation needs more work, the tutor asks one focused follow-up about an idea you missed.
+Then give your whole revised explanation, not just an answer to the follow-up.
 You can choose to revise or skip instead of passing. A skip stays recorded as a skip.
 
 Quizzes help you practise, but quiz answers alone never pass a lesson or earn objective credit.

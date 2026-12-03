@@ -53,7 +53,7 @@ For a separate learner-run install, `tutr install SOURCE` followed by `tutr star
 
 | Source | Example | Command |
 | --- | --- | --- |
-| Local course | `./my-course` | `tutr course add ./my-course` |
+| Local course | `./my-course` | `tutr start ./my-course` |
 | GitHub HTTPS | `https://github.com/owner/repository` | `tutr start 'https://github.com/owner/repository'` |
 | GitHub short URL | `github.com/owner/repository` | `tutr start 'github.com/owner/repository'` |
 | GitHub default branch | `gh:owner/repository` | `tutr start 'gh:owner/repository'` |
@@ -88,10 +88,14 @@ Keep the host's permission checks enabled during lessons.
 
 ```bash
 tutr course validate ./my-course --strict
-tutr course add ./my-course
+tutr start ./my-course
 ```
 
 Local validation is read-only and accepts a directory, not a remote reference.
+Run the short start form yourself; it is your consent to begin.
+Use `./` for a folder in the current directory; a bare name means an already installed course.
+The path is relative to where you run the command, even when you pass `--workspace`.
+To install without starting, use `tutr course add ./my-course` instead.
 The installed snapshot is separate from the author's working files.
 Editing those source files later does not change the installation.
 

@@ -22,6 +22,8 @@ The agent relays the learner's yes with `--confirmed-by learner`, and Tutr recor
 | `tutr install SOURCE` | Installs a course from a Git URL or a configured registry name into the workspace. |
 | `tutr list` | Lists installed courses alphabetically, with their version, identity and pinned source. |
 | `tutr start COURSE` | Starts a course and shows the first lesson's goal, or resumes the existing session. |
+| `tutr start ./COURSE-FOLDER` | Installs a local course and starts it at the first goal, or resumes the existing session. |
+| `tutr start GIT-SOURCE` | Installs a course from Git and starts it at the first goal, or resumes the existing session. |
 | `tutr start COURSE --project CHOICE [--destination DIR] [--confirmed-by learner] --key KEY` | On the learner's behalf, starts the course, prepares the chosen project and opens the first step. |
 | `tutr next COURSE` | Shows the current step without changing anything. |
 | `tutr resume COURSE` | Shows the current step with a progress summary. |
@@ -85,18 +87,36 @@ to the envelope. Each entry contains `name`, `version` (or `null`),
 
 ### Starting a course
 
-Start a GitHub course directly:
+If you have a local course folder, install and start it in one command:
+
+```sh
+tutr start ./course-folder
+```
+
+Use `./` for a folder in the current directory: a bare argument is always an installed course name.
+The path is relative to where you run the command, even if you set `--workspace`.
+Starting again from the same unchanged folder reuses the installed course and resumes your session.
+If your workspace is the course folder or a folder inside it, Tutr resumes from the installed snapshot even after workspace files change.
+After installation, you can also start by name without the source folder.
+
+Start a course from GitHub in one command too:
 
 ```sh
 tutr start 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
 ```
 
-HTTPS GitHub repository URLs, `github.com/OWNER/REPO`, `gh:OWNER/REPO` and `git+https://` forms work.
-Add `@TAG` or `@COMMIT` and `#FOLDER` selectors as needed.
-The first run pins the source; later runs of that source in the same workspace resume without fetching.
+Use a credential-free HTTPS repository URL (with or without `.git`),
+`github.com/OWNER/REPO`, or `gh:OWNER/REPO`. The `git+https://` form also works.
+Add `@TAG` or `@COMMIT` to select an exact version and
+`#FOLDER` to select a course in a repository subfolder. Without a revision,
+Tutr pins the repository's default HEAD on the first run.
+Run the same source again in the same workspace to resume from the pinned
+snapshot without fetching. Another source or revision with different content
+for the same course name does not replace the existing pin.
+
 See [course sources and GitHub](course-sources.md) for naming rules, credentials and source conflicts.
 
-You can still install separately, then start by the installed name:
+You can still install a Git source separately and start it by name:
 
 ```sh
 tutr install 'https://github.com/tutr-dev/tutr.git#examples/reusable-prompt'
@@ -143,6 +163,7 @@ Rerun `tutr start` with the same key and a corrected project to finish.
 A verb missing a value it needs, or given one it does not use, is invalid input.
 
 At the goal step, state the authored goal as written and wait until the learner is ready.
+If they ask for help, offer a brief orientation or use `hint` without advancing.
 Teach the build before offering the quiz.
 `answer-quiz` and `quiz-N` content are available only at review.
 Each command accepts the current question, counted from 0.
@@ -161,6 +182,12 @@ See the [quiz reteaching example](../examples/quiz-reteach/COURSE.md): choose op
 For `explain-back`, `FILE` holds the learner's own answer.
 Tutr reads it to pass to the session and keeps it in no record.
 `--met` and `--of` are the rubric criteria the agent judged met, and the criteria in all.
+An explanation that does not pass keeps explain-back current, and `advice` asks for a focused follow-up.
+Pick one rubric criterion the answer missed, say what it already got right, and ask one question about that criterion.
+Do not reveal the rubric.
+If the earlier explanation is not in the conversation, for example after `resume` in a new chat, ask the explain-back question again instead.
+Then submit the learner's whole revised explanation with a fresh `--key`.
+The follow-up advice survives `resume`.
 
 Entering a lesson with `tutr start` or the `advance` verb copies that lesson's starter files into the project.
 It never overwrites a file.

@@ -134,6 +134,60 @@ def test_course_tutor_style_carries_across_lessons_and_resume(cli):
     assert cli.ok("progress", course)["content"] == {}
 
 
+def test_learner_can_request_an_authored_hint_at_the_goal(cli):
+    course = "reusable-prompt"
+    cli.begin(course, "--project", "own")
+    cli.ok(*cli.advance(course, "skip", "skip-choose", *LEARNER))
+    goal = cli.ok(*cli.advance(course, "advance", "enter-write"))
+
+    assert at(goal) == ("write", "goal")
+    request = cli.advance(course, "hint", "goal-help", "--level", "1", *LEARNER)
+    helped = cli.ok(*request)
+    assert "hint" in goal["legal_actions"]
+    assert "hint" in goal["advice"]
+    assert "hint" not in goal["content"]
+    assert at(helped) == at(goal)
+    assert helped["progress"] == goal["progress"]
+    assert helped["content"]["hint"] == (
+        "Start from the last time you did this task by hand. "
+        "Write down what you asked for."
+    )
+    assert "Adapt the hint" in helped["advice"]
+    assert "hint" not in Session.open(cli.workspace, course).view().content
+
+    cli.refused("confirmation_required", *cli.advance(course, "advance", "leave-goal"))
+    built = cli.ok(*cli.advance(course, "advance", "leave-goal", *LEARNER))
+    assert at(built) == ("write", "build")
+
+
+@pytest.mark.parametrize(("level", "kind"), [(1, "reteach"), (2, "worked-example")])
+def test_help_at_goal_without_authored_hints_orients_learner(cli, level, kind):
+    course = "minimal"
+    goal = cli.begin(course, "--project", "./starter", "--destination", "plan")
+    assert "Build" not in goal["content"]
+    for prior in range(1, level):
+        cli.ok(
+            *cli.advance(
+                course, "hint", f"help-{prior}", "--level", str(prior), *LEARNER
+            )
+        )
+    helped = cli.ok(
+        *cli.advance(course, "hint", f"help-{level}", "--level", str(level), *LEARNER)
+    )
+    assert at(helped) == at(goal) == ("intro", "goal")
+    assert helped["progress"] == goal["progress"]
+    assert helped["message"] == f"Gave help level {level} ({kind})."
+    assert "hint" not in helped["content"]
+    assert helped["content"]["Build"] == (
+        "Ask the learner what matters to them and discuss a manageable first step."
+    )
+    assert helped["advice"] == (
+        "Give a brief orientation from the goal and any build outline; "
+        "advancing needs the learner's reply."
+    )
+    assert "Build" not in Session.open(cli.workspace, course).view().content
+
+
 def test_minimal_course_completes_through_cli(cli, tmp_path):
     started = cli.begin("minimal", "--project", "./starter", "--destination", "plan")
     assert at(started) == ("intro", "goal")
@@ -209,6 +263,35 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
     assert "explain-back" in explaining["legal_actions"]
     assert explaining["content"]["Explain back"]
     assert "host_attested" in warnings(explaining)
+    vague = tmp_path / "vague.txt"
+    vague.write_text("Pots are good.")
+    failed = cli.ok(
+        *cli.advance(
+            "minimal",
+            "explain-back",
+            "vague-explanation",
+            "--submission",
+            vague,
+            "--met",
+            "0",
+            "--of",
+            "1",
+            *ATTEST,
+        )
+    )
+    assert "0 of 1 criteria met, which did not pass" in failed["message"]
+    assert at(failed) == ("finish", "explain-back")
+    resumed = cli.ok("resume", "minimal", *ATTEST)
+    for envelope in (failed, resumed):
+        assert "rubric criterion it missed" in envelope["advice"]
+        assert "ask the explain-back question again instead" in envelope["advice"]
+        assert "one focused question" in envelope["advice"]
+        assert "without revealing the rubric" in envelope["advice"]
+        assert envelope["advice"].endswith("this needs the learner's reply.")
+        assert envelope["content"]["rubric"]
+    unattested = cli.ok("progress", "minimal")
+    assert "criterion it missed" not in unattested["advice"]
+    assert "--attest-no-edits" in unattested["advice"]
     answer = tmp_path / "explanation.txt"
     answer.write_text("Buying pots first means the herbs can be planted this week.")
     judged = cli.ok(
@@ -225,7 +308,8 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
             *ATTEST,
         )
     )
-    assert judged["revision"] == explaining["revision"] + 1
+    assert judged["revision"] == failed["revision"] + 1
+    assert "criterion it missed" not in judged["advice"]
     assert "finish the course" in judged["advice"]
     assert "this needs no learner reply" in judged["advice"]
     assert "--attest-no-edits" in judged["advice"]
