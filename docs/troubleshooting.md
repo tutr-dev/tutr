@@ -40,6 +40,19 @@ Check the host's plugin manager, then follow the matching [Claude Code or Codex 
 If the sandbox cannot launch uv, approve only the expected Tutr launcher command and retry as instructed.
 Do not turn off the host's general permission checks.
 
+## The plugin cannot find the Tutr package
+
+The launcher defaults to `tutr-dev==0.1.0`, which is not published on PyPI yet.
+Set the Git package source before starting your host:
+
+```bash
+export TUTR_FROM='git+https://github.com/tutr-dev/tutr.git'
+```
+
+Restart Claude Code or Codex from that same terminal so the launcher inherits the setting.
+Follow the [quickstart prerequisites](quickstart.md#before-you-start) for repository access.
+For the example, use the quickstart's explicit Git source while its versioned tag is unpublished.
+
 ## The GitHub course cannot be fetched
 
 Use the repository clone URL or [GitHub shorthand](course-sources.md), not its `/tree/` web page URL.

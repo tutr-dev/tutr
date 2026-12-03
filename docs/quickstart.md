@@ -14,11 +14,22 @@ The plugin fetches Tutr for you; you do not need a separate Python package insta
 Your host supplies its usual model, account and network access.
 The current SDK supports local POSIX workspaces on macOS and Linux; Windows is not a supported installation target.
 
+The `tutr-dev` package is not on PyPI yet.
+Set the plugin's package source in the terminal where you will start your host:
+
+```bash
+export TUTR_FROM='git+https://github.com/tutr-dev/tutr.git'
+```
+
+Start Claude Code or Codex from that same terminal so its launcher inherits `TUTR_FROM`.
+Restart an already open host from this terminal after setting it.
+Git must be able to read the Tutr repository; private access requires configured credentials.
+
 ## Add the plugin
 
 ### Claude Code
 
-Run these commands inside Claude Code:
+Start Claude Code with `claude` from the terminal above, then run these commands inside it:
 
 ```text
 /plugin marketplace add tutr-dev/tutr
@@ -31,6 +42,7 @@ Add the marketplace from your terminal:
 
 ```bash
 codex plugin marketplace add tutr-dev/tutr
+codex
 ```
 
 Then open `/plugins` in Codex and install `tutr` from the `tutr-dev` marketplace.
@@ -40,9 +52,11 @@ Then open `/plugins` in Codex and install `tutr` from the `tutr-dev` marketplace
 Ask your agent:
 
 ```text
-Start the Tutr example.
+Start the Tutr course at gh:tutr-dev/tutr#examples/reusable-prompt.
 ```
 
+Use this explicit source while the versioned example tag is unpublished.
+Tutr pins the current repository snapshot when the course is first installed.
 The agent installs the example and guides you through its first lesson.
 Approve the Tutr launcher command when your host asks.
 Keep the host's permission checks enabled.
