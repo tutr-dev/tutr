@@ -88,6 +88,22 @@ Tutor rubrics and quiz keys are private teaching material.
 Do not show an unrestricted course definition directly to learners.
 Use audience-specific [session views](sessions.md) when building an integration.
 
+### Address a specific wrong quiz answer
+
+Each entry in `tutor/quiz.yaml` can include general `reteach` guidance and optional `feedback` for individual wrong options:
+
+```yaml
+- answer: 1
+  why: The note changes, but the task stays the same.
+  reteach: Compare the prompt with two different notes.
+  feedback:
+    0: Ask what would happen if you changed the instruction instead of the input.
+```
+
+Use zero-based integer positions for wrong options only, with non-empty text for each entry.
+Tutr shows the matching text as `quiz-feedback` to the tutor, not to the learner.
+If a wrong option has no feedback, the tutor can still use the lesson and any `reteach` guidance.
+
 ## Validate, then try it
 
 ```bash

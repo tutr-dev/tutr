@@ -180,9 +180,9 @@ class Session:
         now: datetime | None = None,
     ) -> SessionView:
         course = stored.course or self._installed.course
-        quiz_index, retry = (0, False)
+        quiz_index, retry_answer = (0, None)
         if self._in_review(stored):
-            quiz_index, retry = self._store.quiz_delivery(stored)
+            quiz_index, retry_answer = self._store.quiz_delivery(stored)
         quiz = (
             self._quiz_feedback
             if context(stored) == self._quiz_context or self._quiz_replayed
@@ -196,7 +196,7 @@ class Session:
             self._help,
             quiz,
             quiz_index=quiz_index,
-            quiz_retry=retry,
+            quiz_retry_answer=retry_answer,
             timezone=timezone,
             now=now,
         )
@@ -262,8 +262,8 @@ class Session:
         if type(action).__name__ not in legal(self._installed.course, stored.record):
             refuse("invalid_action", "The action is not legal at this position.")
         if isinstance(action, (Advance, Revise, Skip)) and self._in_review(stored):
-            _, retry = self._store.quiz_delivery(stored)
-            if retry:
+            _, retry_answer = self._store.quiz_delivery(stored)
+            if retry_answer is not None:
                 refuse(
                     "invalid_action",
                     "Answer the quiz question correctly before leaving review.",
@@ -762,6 +762,7 @@ class Session:
             attempt.correct,
             attempt.revisit,
             question.why,
+            option_feedback=question.feedback.get(attempt.answer),
         )
         self._quiz_context = attempt.context
         self._quiz_replayed = replayed

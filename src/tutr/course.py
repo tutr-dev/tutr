@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 __all__ = [
@@ -123,6 +124,12 @@ class QuizQuestion:
     answer: int = field(repr=False)
     why: str = field(repr=False)
     reteach: str | None = field(default=None, repr=False)
+    feedback: Mapping[int, str] = field(
+        default_factory=lambda: MappingProxyType({}),
+        repr=False,
+        hash=False,
+        kw_only=True,
+    )
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,7 @@ from tutr.session import AcceptUpgrade, Advance, AnswerQuiz, Session
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = "from tutr.cli import main; raise SystemExit(main())"
+OPTION_FEEDBACK = "Think about why the two examples have different answers."
 
 
 def command(workspace, *args):
@@ -58,10 +59,12 @@ def review(tmp_path):
             f"{number}. Question {number}?\n   - Yes\n   - No\n"
             for number in range(1, 4)
         )
+        + "   - Maybe\n"
     )
     (source / "finish/tutor/quiz.yaml").write_text(
         "".join(f"- answer: 0\n  why: Explanation {number}.\n" for number in range(3))
         + "  reteach: Compare the choices using a new example.\n"
+        + f"  feedback:\n    1: {OPTION_FEEDBACK}\n"
     )
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -225,6 +228,43 @@ def test_cli_reteaches_and_blocks_leaving_review_until_correct(review):
         "--attest-no-edits",
     )
     assert advanced["position"]["step"] == "explain-back"
+
+
+def test_option_feedback_is_private_and_follows_the_wrong_option(review):
+    workspace, before = review
+    revision = before["revision"]
+    answer(workspace, revision, 0)
+    answer(workspace, revision, 1)
+    wrong = answer(workspace, revision, 2, 1, key="cli-with-feedback")
+    assert wrong["content"]["quiz-feedback"] == OPTION_FEEDBACK
+    session = Session.open(workspace, "minimal")
+    learner = session.apply(
+        AnswerQuiz(2, 1), expected_revision=revision, request_key="with-feedback"
+    )
+    assert learner.quiz.option_feedback is None
+    for view in (learner, Session.open(workspace, "minimal").view()):
+        assert "quiz-feedback" not in view.content
+        assert OPTION_FEEDBACK not in repr(view)
+
+    tutor = session.view(audience="tutor")
+    assert tutor.content["quiz-feedback"] == OPTION_FEEDBACK
+    assert tutor.content["quiz-why"] == "Explanation 2."
+    resumed = run(workspace, "resume", "minimal")
+    assert resumed["content"]["quiz-feedback"] == OPTION_FEEDBACK
+    assert "quiz-feedback" in resumed["advice"]
+
+    fallback = answer(workspace, revision, 2, 2, key="without-feedback")
+    assert "quiz-feedback" not in fallback["content"]
+    assert fallback["content"]["quiz-why"] == "Explanation 2."
+    assert fallback["content"]["quiz-reteach"] == resumed["content"]["quiz-reteach"]
+    assert "quiz-feedback" not in run(workspace, "resume", "minimal")["content"]
+
+    replayed = answer(workspace, revision, 2, 1, key="cli-with-feedback")
+    assert replayed["content"]["quiz-feedback"] == OPTION_FEEDBACK
+    assert any(notice["code"] == "replayed" for notice in replayed["warnings"])
+    assert "quiz-feedback" not in run(workspace, "resume", "minimal")["content"]
+    corrected = answer(workspace, revision, 2)
+    assert "quiz-feedback" not in corrected["content"]
 
 
 def test_quiz_reads_legacy_sidecar_and_retries_new_wrong_answers(review):
