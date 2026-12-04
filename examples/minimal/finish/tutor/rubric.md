@@ -1,5 +1,6 @@
 ---
-pass: 1 of 1
+pass: 2 of 2
 ---
 
-- Explains a concrete connection between the next step and the chosen goal.
+- Names a specific next step.
+- Explains how that step helps reach the chosen goal.
