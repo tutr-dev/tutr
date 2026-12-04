@@ -162,13 +162,14 @@ class HelpResult:
 
 @dataclass(frozen=True)
 class QuizFeedback:
-    """Ephemeral answered-question feedback; explanation is tutor material."""
+    """Ephemeral answered-question feedback with tutor-only guidance."""
 
     lesson: str
     question: int
     correct: bool
     revisit: bool
     explanation: str | None = field(default=None, repr=False)
+    option_feedback: str | None = field(default=None, repr=False, kw_only=True)
 
 
 @dataclass(frozen=True)
