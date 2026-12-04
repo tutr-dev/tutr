@@ -675,5 +675,10 @@ def open_installed(name: str, *, workspace: str | os.PathLike[str]) -> Installed
         (item for item in read_lock(root)["courses"] if item["name"] == name), None
     )
     if entry is None:
-        error("invalid_source", "req-course-pin", "The course is not installed.")
+        error(
+            "invalid_source",
+            "req-course-pin",
+            f"The course is not installed in workspace '{root}'. "
+            "Install it here or use the workspace where it was installed.",
+        )
     return verify(root, entry)
