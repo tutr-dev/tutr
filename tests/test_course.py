@@ -180,6 +180,20 @@ def test_checks_are_owned_by_the_declaring_lesson(course):
     ]
 
 
+@pytest.mark.parametrize("evidence", ["agent-readable", "final-check", "explain-back"])
+def test_objective_warns_only_for_optional_evidence_check(course, evidence):
+    path = "learn/finish/LESSON.md"
+    if evidence != "final-check":
+        change(course / path, "by: final-check", f"by: {evidence}")
+
+    warnings = [
+        item.path
+        for item in open_course(course).warnings
+        if item.code == "objective-optional-check"
+    ]
+    assert warnings == ([path] if evidence == "agent-readable" else [])
+
+
 @pytest.mark.parametrize(
     "reference",
     [
