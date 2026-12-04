@@ -214,7 +214,7 @@ def test_assessment_entry_is_separate_from_review_and_precedes_prompt(setup, sta
 
 @pytest.mark.parametrize("result", ["pass", "fail", "error", "not-run"])
 @pytest.mark.parametrize("check_id", ["final-check", "agent-readable"])
-def test_bounded_check_result_survives_apply_review_and_reopen(setup, check_id, result):
+def test_bounded_check_result_survives_apply_and_reopen(setup, check_id, result):
     workspace, host, journey = setup
     journey.finish_calls()
     journey.do(Advance())
@@ -234,8 +234,13 @@ def test_bounded_check_result_survives_apply_review_and_reopen(setup, check_id, 
     }
     assert [asdict(outcome) for outcome in applied.checks] == [expected]
     assert applied.judgements == ()
-    journey.do(Advance())
-    journey.step("finish", "review")
+    if check_id == "agent-readable":
+        journey.do(RunCheck("final-check"))
+    if check_id == "agent-readable" or result == "pass":
+        journey.do(Advance())
+        journey.step("finish", "review")
+    else:
+        journey.step("finish", "check")
     resumed = Session.open(workspace, "quickstart", host.services())
     for view in (
         journey.session.view(),
@@ -243,7 +248,9 @@ def test_bounded_check_result_survives_apply_review_and_reopen(setup, check_id, 
         resumed.view(),
         resumed.view(audience="tutor"),
     ):
-        assert [asdict(outcome) for outcome in view.checks] == [expected]
+        assert [
+            asdict(outcome) for outcome in view.checks if outcome.check_id == check_id
+        ] == [expected]
         assert view.judgements == ()
     assert_private_absent(workspace, PRIVATE_REPLY, PRIVATE_ATTEMPT)
 
@@ -337,6 +344,7 @@ def test_quiz_explains_each_answer_only_to_tutor_and_offers_revisit(
     workspace, host, journey = setup
     make_build(journey)
     journey.do(Advance())
+    journey.do(RunCheck("agent-runs"))
     journey.do(Advance())
     journey.step("make", "review")
     for audience in ("learner", "tutor"):

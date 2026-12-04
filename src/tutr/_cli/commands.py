@@ -1058,6 +1058,7 @@ def refused(
         else finding.message,
         advice=CONTROLS_ADVICE if controls else advice or refusal_advice(error, course),
         course=course,
+        findings=error.findings if finding.code == "required-checks-pending" else None,
     )
 
 
@@ -1067,9 +1068,9 @@ def refusal_advice(error: CourseError, course: str | None) -> str:
     if finding == "required-checks-pending":
         return (
             "Use the requirement and any observation to name the smallest fix. "
-            f"With the learner's go-ahead, run `tutr advance {name} revise`, "
-            "then return to check and rerun only "
-            f"the outstanding checks before advancing; {LEARNER_REPLY}."
+            f"If already past check, run `tutr advance {name} revise` with "
+            "the learner's go-ahead and return to check. At check, fix the issue "
+            f"and rerun only the outstanding checks in place; {LEARNER_REPLY}."
         )
     if error.code == "recovery_required":
         return (
