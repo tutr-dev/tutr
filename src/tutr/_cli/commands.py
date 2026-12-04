@@ -23,7 +23,7 @@ from tutr._cli.envelope import (
 from tutr._cli.host import CliHost, request_key
 from tutr._cli.registry import git_source, install_source
 from tutr._course.install import install_for_local_start, installed_pins
-from tutr._course.reader import is_remote_source
+from tutr._course.reader import StrictValidationError, is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr._engine.checks import valid_observed_detail
 from tutr._engine.starters import prepare_lesson_entry
@@ -503,7 +503,18 @@ def validate_course(options: argparse.Namespace) -> Envelope:
     path: str = options.path
     source = path if is_remote_source(path) else Path(path)
     try:
-        course = open_course(source, context=HOST_ATTESTED_01)
+        course = open_course(source, context=HOST_ATTESTED_01, strict=options.strict)
+    except StrictValidationError as error:
+        return Envelope(
+            code=error.code,
+            message=str(error),
+            advice=fix_advice,
+            course=error.course_name,
+            context=error.profile,
+            warnings=error.findings,
+            findings=error.findings,
+            invalid_input=True,
+        )
     except CourseError as error:
         return Envelope(
             code=error.code,
@@ -513,17 +524,6 @@ def validate_course(options: argparse.Namespace) -> Envelope:
             invalid_input=True,
         )
     name = course.summary["name"]
-    if options.strict and course.warnings:
-        return Envelope(
-            code="invalid_course",
-            message=f"Course {name} did not pass strict validation.",
-            advice=fix_advice,
-            course=name,
-            context=course.context.profile,
-            warnings=course.warnings,
-            findings=course.warnings,
-            invalid_input=True,
-        )
     return Envelope(
         code=OK,
         message=f"Course {name} is valid.",

@@ -53,10 +53,21 @@ class CourseError(ValueError):
     code: str
     findings: tuple[Finding, ...]
 
-    def __init__(self, code: str, finding: Finding) -> None:
+    def __init__(
+        self,
+        code: str,
+        finding: Finding | tuple[Finding, ...],
+        *,
+        message: str | None = None,
+    ) -> None:
         self.code = code
-        self.findings = (finding,)
-        super().__init__(f"{code}: {finding.code} at {finding.path}: {finding.message}")
+        self.findings = (finding,) if isinstance(finding, Finding) else finding
+        if message is None:
+            details = "; ".join(
+                f"{item.code} at {item.path}: {item.message}" for item in self.findings
+            )
+            message = f"{code}: {details}" if details else code
+        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -210,17 +221,25 @@ class CourseDefinition:
 
 
 def open_course(
-    source: str | PathLike[str], *, context: ContractContext | None = None
+    source: str | PathLike[str],
+    *,
+    context: ContractContext | None = None,
+    strict: bool = False,
 ) -> CourseDefinition:
     """Validate a local course directory and return its immutable definition.
 
     Remote selectors are unsupported here. Source errors raise ``CourseError``
     with ``invalid_course`` or ``unsupported_source`` and a contract finding.
+    With ``strict=True``, warnings raise ``CourseError`` with ``invalid_course``
+    and all warnings as findings. By default, warnings stay on the definition.
     No authored command, network operation, model call or project write occurs.
     """
-    from tutr._course.reader import read_course
+    from tutr._course.reader import StrictValidationError, read_course
 
-    return read_course(source, context=context)
+    course = read_course(source, context=context)
+    if strict and course.warnings:
+        raise StrictValidationError(course)
+    return course
 
 
 @dataclass(frozen=True)
