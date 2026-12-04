@@ -222,7 +222,7 @@ Teach the build before offering the quiz.
 `answer-quiz` and `quiz-N` content are available only at review.
 Each command accepts the current question, counted from 0.
 A wrong answer keeps the same question current and blocks leaving review until the learner answers it correctly.
-Reteach using the returned lesson content and adapt any tutor-only `quiz-reteach` guidance without quoting it.
+Reteach using the lesson content and adapt any tutor-only `quiz-feedback` or `quiz-reteach` guidance without quoting it.
 Then ask the same question again.
 Use a fresh `--key` for each new learner answer; reuse an existing key only to replay that submission.
 The pending reteach and question survive `resume` and separate CLI commands.
@@ -320,7 +320,8 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 Tutor-view `content` is for the agent, never for the learner as it stands.
 State `Goal` as written, then wait for the learner's reply.
 Adapt the other teaching content in your own words.
-Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N`, `hint`, `quiz-reteach` and `quiz-why`, as the step allows.
+Its keys include `Goal`, `Build`, `Explain back`, `call-ID`, `quiz-N` and `hint`, as the step allows.
+Quiz guidance can appear under `quiz-feedback`, `quiz-reteach` or `quiz-why`.
 Standard error never repeats tutor-only content. Short-form `start` can show the learner's goal.
 
 `remaining` lists unstarted and in-progress lessons in course order.

@@ -240,8 +240,8 @@ class CourseStore:
     def _quiz_attempts(self) -> list[QuizAttempt]:
         return read_attempts(self.directory / "quiz.json")
 
-    def quiz_delivery(self, stored: StoredView) -> tuple[int, bool]:
-        """Read delivery position without changing the evidence projection."""
+    def quiz_delivery(self, stored: StoredView) -> tuple[int, int | None]:
+        """Read the current question index and any option to reteach."""
         with self._locked():
             self._load()
             return delivery(self._quiz_attempts(), stored)
@@ -892,8 +892,10 @@ class CourseStore:
             and position["step"] == "review"
             and data["kind"] in {"step-entered", "lesson-completed", "lesson-skipped"}
         ):
-            _, retry = delivery(self._quiz_attempts(), self._view(replay, journal))
-            if retry:
+            _, retry_answer = delivery(
+                self._quiz_attempts(), self._view(replay, journal)
+            )
+            if retry_answer is not None:
                 refuse(
                     "invalid_action",
                     "Answer the quiz question correctly before leaving review.",

@@ -150,7 +150,8 @@ The selected authored hint is available only in the trusted tutor view for adapt
 
 After a wrong quiz answer, `SessionView.quiz` reports `revisit=True` and the same `quiz-N` stays current.
 Reteach from the lesson's `Goal` and, in the trusted tutor view, its `Build` when authored.
-The trusted tutor view also includes any `quiz-reteach` guidance; adapt it rather than quoting it.
+The trusted tutor view can include `quiz-feedback` for the selected wrong option and general `quiz-reteach` guidance.
+Adapt this guidance rather than quoting it.
 Then ask for a fresh learner answer with a new request key.
 The learner cannot leave review until they answer that question correctly.
 Once corrected, the next question is available and normal review actions return.

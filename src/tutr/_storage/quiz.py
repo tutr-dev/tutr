@@ -38,11 +38,11 @@ def context(stored: StoredView) -> tuple[str, int, str] | None:
     return stored.record["snapshot"], stored.record["generation"], position["lesson"]
 
 
-def delivery(attempts: list[QuizAttempt], stored: StoredView) -> tuple[int, bool]:
+def delivery(attempts: list[QuizAttempt], stored: StoredView) -> tuple[int, int | None]:
     active = context(stored)
     current = [item for item in attempts if item.context == active]
-    retry = bool(current) and not current[-1].advances
-    return sum(item.advances for item in current), retry
+    retry_answer = current[-1].answer if current and not current[-1].advances else None
+    return sum(item.advances for item in current), retry_answer
 
 
 def read_attempts(path: Path) -> list[QuizAttempt]:
