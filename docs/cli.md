@@ -255,8 +255,9 @@ Only observed checks take the agent's report.
 `--result` is `pass`, `fail` or `error`, as the agent observed in the learner's saved work.
 For `fail`, optionally add `--detail "Five examples found"` so the tutor can explain the smallest fix.
 Use a short, non-sensitive observation (up to 240 printable characters), not raw work, command output or instructions.
-If a required check blocks progress, the refusal names the check, its requirement and any recorded observation.
-Once the required checks pass, advance to review without asking again; wait for the learner's go-ahead before leaving review.
+Required checks must pass before you can enter review. Otherwise, `advance` exits 3 with `invalid_action` and the `required-checks-pending` finding.
+The refusal names the check, its requirement and any recorded observation. Fix the issue and rerun the outstanding checks without leaving the check step.
+Optional checks do not block review. Once the required checks pass, advance to review without asking again; wait for the learner's go-ahead before leaving review.
 Once explain-back passes, finish the lesson with `advance --attest-no-edits`; no new learner reply is needed.
 The command line cannot run a command check.
 Reporting one refuses with `unsupported_capability`, and the advice is to ask the learner whether to skip the lesson.
@@ -313,7 +314,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete`, `assurance`, `streak` and `badges`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
 | `created` | On `course init` success, the files created relative to the course directory. |
-| `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
+| `findings` | On validation failure or a required-check refusal, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
 | `summary`, `identity` | On validation success, the catalogue-safe metadata and captured content identity. |
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
 

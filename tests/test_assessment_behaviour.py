@@ -374,6 +374,7 @@ def test_observation_retry_reuses_committed_outcome_without_redispatch(native):
     reach_check(journey)
     revision = journey.session.view().revision
     original = journey.do(RunCheck("agent-readable"), key="native-check")
+    journey.do(RunCheck("final-check"))
     journey.do(Advance())
     saved = events(workspace)
     retried = journey.do(

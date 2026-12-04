@@ -546,21 +546,24 @@ def test_advance_reports_unmet_requirement_and_latest_observed_detail(cli):
     assert failed["revision"] == checking["revision"] + 1
     assert detail in failed["message"]
     assert "All required checks passed" not in failed["advice"]
-    review = cli.ok(*cli.advance("minimal", "advance", "make-review"))
     blocked = cli.refused(
-        "invalid_action", *cli.advance("minimal", "advance", "try-finish", *LEARNER)
+        "invalid_action", *cli.advance("minimal", "advance", "make-review")
     )
+    assert [finding["code"] for finding in blocked["findings"]] == [
+        "required-checks-pending"
+    ]
     assert "Check plan-present (fail)" in blocked["message"]
     assert "Requirement: The plan names a goal and a next step." in blocked["message"]
     assert detail in blocked["message"]
-    assert "rerun only the outstanding checks" in blocked["advice"]
-    assert cli.ok("resume", "minimal")["revision"] == review["revision"]
+    assert "rerun only the outstanding checks in place" in blocked["advice"]
+    resumed = cli.ok("resume", "minimal")
+    assert resumed["revision"] == failed["revision"]
+    assert at(resumed) == ("make", "check")
 
-    cli.ok(*cli.advance("minimal", "revise", "revise-plan", *LEARNER))
-    cli.ok(*cli.advance("minimal", "advance", "check-revised-plan"))
     passed = cli.ok(
         *cli.check("minimal", "plan-present", "new-check", "pass", *LEARNER)
     )
     assert detail not in passed["message"]
-    cli.ok(*cli.advance("minimal", "advance", "review-revised-plan"))
+    review = cli.ok(*cli.advance("minimal", "advance", "review-revised-plan"))
+    assert at(review) == ("make", "review")
     cli.ok(*cli.advance("minimal", "advance", "finish-revised-plan", *LEARNER))

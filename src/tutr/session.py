@@ -668,18 +668,18 @@ class Session:
             )
         step = stored.record["position"]["step"]
         sequence = steps(lesson)
-        index = sequence.index(step)
-        if index + 1 == len(sequence):
+        next_index = sequence.index(step) + 1
+        next_step = sequence[next_index] if next_index < len(sequence) else None
+        if next_step is None or next_step == "review":
             self._require_checks(stored, lesson)
         if step in {"goal", "review"}:
             self._gate(stored, step)
-        if index + 1 == len(sequence):
+        if next_step is None:
             kind, extra = "lesson-completed", {}
+        elif next_step == "explain-back":
+            self._gate(stored, "explain-back")
+            return self._enter_assessment(stored, lesson, key)
         else:
-            next_step = sequence[index + 1]
-            if next_step == "explain-back":
-                self._gate(stored, "explain-back")
-                return self._enter_assessment(stored, lesson, key)
             kind, extra = "step-entered", {"step": next_step}
         if self._assessment_active(stored):
             self._mode(stored, "assert")
@@ -701,10 +701,14 @@ class Session:
                 + (f" Observed: {detail}" if detail else "")
             )
         if blockers:
+            repair = (
+                "Fix the issue, then rerun the outstanding checks in place."
+                if stored.record["position"]["step"] == "check"
+                else "Revise, fix the issue, then rerun the outstanding checks."
+            )
             refuse(
                 "invalid_action",
-                " ".join(blockers)
-                + " Revise, fix the issue, then rerun the outstanding checks.",
+                " ".join(blockers) + " " + repair,
                 "required-checks-pending",
             )
 

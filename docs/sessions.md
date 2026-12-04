@@ -126,6 +126,7 @@ Use [upgrade previews and acceptance](upgrades.md) to change an installed course
 
 Lesson order, learner gates, required evidence and assessment entry are checked by the SDK.
 A failed required check or judgement cannot produce a passing lesson.
+Entering review requires all required checks to pass. An optional check cannot block entry.
 A passed lesson can still have uncredited objectives when its calls are missing or not learner-owned.
 Optional check failures do not block lesson passing, but cannot satisfy an objective depending on that check.
 Skipped work never becomes passed work.
@@ -203,5 +204,6 @@ Quiz delivery position survives reopening without changing recorded progress.
 
 Errors use `CourseError.code` and stable findings.
 Examples include `stale_revision`, `request_conflict`, `invalid_action`, `invalid_admission`, `unsupported_capability` and `invalid_context`.
-When required checks block lesson completion or explain-back judgement, `invalid_action` includes the `required-checks-pending` finding with the unmet requirements and repair path.
+When required checks block entry to review, lesson completion or explain-back judgement, `invalid_action` includes the `required-checks-pending` finding with the unmet requirements and repair path.
+At the check step, fix the issue and rerun the outstanding checks in place. Previously committed review positions still resume.
 Callback failures produce a bounded `host_error`; private callback text is not retained in learning records.
