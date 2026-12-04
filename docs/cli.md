@@ -110,6 +110,7 @@ An empty pointer identifies the document root; a missing required field points t
 The message comes from the schema validator unless it could expose a tutor-only value.
 See the [validation code mapping](validation-codes.md) for the equivalent Agent Courses rules.
 `--strict` also exits 2 with `invalid_course` if there are warnings, listing them in both `warnings` and `findings`.
+See [authoring and validation](authoring.md#validate-then-try-it) for the assessment warnings.
 
 ### Installing a course
 

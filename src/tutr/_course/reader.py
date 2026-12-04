@@ -33,6 +33,8 @@ from tutr.course import (
     CourseError,
     Finding,
     LessonDefinition,
+    QuizQuestion,
+    RubricDefinition,
 )
 
 COURSE_HEADINGS = {"Outcome", "Lessons", "Before you start"}
@@ -193,6 +195,37 @@ def lesson_warnings(doc: Document, path: str, tree: Tree) -> list[Finding]:
     return result
 
 
+def assessment_warnings(
+    path: str, quiz: tuple[QuizQuestion, ...], rubric: RubricDefinition | None
+) -> list[Finding]:
+    result: list[Finding] = []
+    if len(quiz) == 1:
+        result.append(
+            warning(
+                "single-question-quiz",
+                path,
+                "A quiz usually has more than one question.",
+            )
+        )
+    if quiz and all(len(question.options) == 2 for question in quiz):
+        result.append(
+            warning(
+                "two-option-quiz",
+                path,
+                "A quiz usually offers more than two options for most questions.",
+            )
+        )
+    if rubric is not None and len(rubric.criteria) == 1:
+        result.append(
+            warning(
+                "single-criterion-rubric",
+                rubric.path,
+                "A rubric usually scores more than one criterion.",
+            )
+        )
+    return result
+
+
 def lesson_definition(
     path: str,
     doc: Document,
@@ -230,6 +263,10 @@ def lesson_definition(
             )
         )
     tree.markdown_links(doc.tokens, path)
+    starter = starter_inventory(tree, path)
+    rubric = rubric_for(doc, path, tree)
+    quiz = quiz_for(doc, path, tree)
+    warnings.extend(assessment_warnings(path, quiz, rubric))
     return LessonDefinition(
         id=lesson_id,
         title=meta["title"],
@@ -243,10 +280,10 @@ def lesson_definition(
         calls=tuple(calls),
         objectives=tuple(objectives),
         checks=tuple(checks),
-        starter=starter_inventory(tree, path),
+        starter=starter,
         minutes=meta.get("minutes"),
-        rubric=rubric_for(doc, path, tree),
-        quiz=quiz_for(doc, path, tree),
+        rubric=rubric,
+        quiz=quiz,
         videos=videos or (),
     )
 

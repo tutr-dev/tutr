@@ -13,4 +13,4 @@ Explain your next step in your own words.
 
 ## Explain back
 
-Why does your next step help you reach your goal?
+What is your next step, and why does it help you reach your goal?

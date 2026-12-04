@@ -256,7 +256,7 @@ def test_private_schema_findings_do_not_echo_rejected_values(
     document = root / relative_path
     if kind == "rubric":
         old = document.read_text()
-        document.write_text(old.replace("pass: 1 of 1", f"pass: {secret}"))
+        document.write_text(old.replace("pass: 2 of 2", f"pass: {secret}"))
     else:
         lesson = root / "intro/LESSON.md"
         lesson.write_text(
