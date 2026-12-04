@@ -255,6 +255,21 @@ def test_missing_rubric(course):
     refuses(course, "req-rubric")
 
 
+@pytest.mark.parametrize("criteria", [1, 2])
+def test_rubric_depth_warning(course, criteria):
+    path = "learn/finish/tutor/rubric.md"
+    (course / path).write_text(
+        f"---\npass: {criteria} of {criteria}\n---\n\n"
+        + "".join(f"- Criterion {index}\n" for index in range(criteria))
+    )
+
+    assert [
+        item.path
+        for item in open_course(course).warnings
+        if item.code == "single-criterion-rubric"
+    ] == ([path] if criteria == 1 else [])
+
+
 def test_command_checks_do_not_require_author_test_fixtures(course):
     shutil.rmtree(course / "learn/finish/scripts/fixtures/final-check/fail")
     assert open_course(course).lessons[-1].checks[0].kind == "command"
@@ -306,6 +321,38 @@ def test_quiz_is_typed_and_tutor_only(course):
     assert "Which option?" not in repr(definition)
     assert "The second option." not in repr(definition.lessons[1])
     assert "The second option." not in repr(quiz)
+
+
+@pytest.mark.parametrize(
+    ("options", "codes"),
+    [
+        ((), []),
+        ((2,), ["single-question-quiz", "two-option-quiz"]),
+        ((3,), ["single-question-quiz"]),
+        ((2, 2), ["two-option-quiz"]),
+        ((2, 3), []),
+    ],
+)
+def test_quiz_depth_warnings(course, options, codes):
+    path = "learn/make/LESSON.md"
+    if options:
+        quiz = ["\n## Quiz\n"]
+        for number, count in enumerate(options, 1):
+            quiz.append(f"{number}. Which option?")
+            quiz.extend(f"   - Option {i}" for i in range(count))
+        with (course / path).open("a") as file:
+            file.write("\n".join(quiz) + "\n")
+        tutor = course / "learn/make/tutor"
+        tutor.mkdir(exist_ok=True)
+        (tutor / "quiz.yaml").write_text(
+            "- answer: 1\n  why: The second option.\n" * len(options)
+        )
+
+    assert [
+        (item.code, item.path)
+        for item in open_course(course).warnings
+        if item.code in {"single-question-quiz", "two-option-quiz"}
+    ] == [(code, path) for code in codes]
 
 
 @pytest.mark.parametrize(

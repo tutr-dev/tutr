@@ -57,6 +57,7 @@ Validation warnings include a `code`, `path` and `message`.
 
 Invalid input exits 2 with the SDK's error code and all diagnostics in `findings`.
 `--strict` also exits 2 with `invalid_course` if there are warnings, listing them in both `warnings` and `findings`.
+See [authoring and validation](authoring.md#validate-then-try-it) for the assessment warnings.
 
 ### Installing a course
 

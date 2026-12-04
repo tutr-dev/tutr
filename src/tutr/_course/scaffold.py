@@ -26,10 +26,11 @@ Choose one thing you want to learn and explain why it matters.
 What do you want to learn, and why?
 """
 RUBRIC = """---
-pass: 1 of 1
+pass: 2 of 2
 ---
 
-- Names a specific learning goal and explains why it matters.
+- Names a specific learning goal.
+- Explains why that goal matters.
 """
 
 
