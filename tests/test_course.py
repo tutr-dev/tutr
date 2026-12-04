@@ -6,9 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from tutr.course import CourseError, open_course
+from tutr.course import CourseError, Finding, open_course
 
 EXAMPLES = Path(__file__).parent / "fixtures" / "tutr"
+MINIMAL = Path(__file__).resolve().parents[1] / "examples" / "minimal"
 
 
 @pytest.fixture
@@ -41,6 +42,37 @@ def test_published_courses(name):
     assert definition.summary["name"] == name
     assert definition.identity.startswith("sha256:")
     assert definition.lessons[-1].stage == "demonstrate"
+
+
+def test_strict_open_accepts_a_warning_free_course():
+    definition = open_course(MINIMAL, strict=True)
+
+    assert definition.summary["name"] == "minimal"
+    assert definition.warnings == ()
+
+
+def test_open_can_promote_all_warnings_to_findings(tmp_path):
+    source = shutil.copytree(MINIMAL, tmp_path / "minimal")
+    change(source / "COURSE.md", "name: minimal", "name: minimal\nfuture: true")
+    change(
+        source / "COURSE.md",
+        "## Outcome\n\nA short plan whose next step you can explain.\n\n",
+        "",
+    )
+    warnings = (
+        Finding("unknown-key", "COURSE.md", "An unknown optional field was ignored."),
+        Finding(
+            "missing-outcome", "COURSE.md", "A course should describe its outcome."
+        ),
+    )
+    assert open_course(source).warnings == warnings
+
+    with pytest.raises(CourseError) as failure:
+        open_course(source, strict=True)
+
+    assert failure.value.code == "invalid_course"
+    assert failure.value.findings == warnings
+    assert str(failure.value) == "Course minimal did not pass strict validation."
 
 
 def test_readonly_immutable_definition_and_catalogue(course):
