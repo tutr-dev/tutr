@@ -58,7 +58,7 @@ def language_tag_is_valid(value: str) -> bool:
 
 
 def spdx_identifier(value: str) -> bool:
-    if not re.fullmatch(r"[A-Za-z0-9.-]+", value) or value.lower().startswith(
+    if not re.fullmatch(r"[A-Za-z0-9.-]+\+?", value) or value.lower().startswith(
         "licenseref-"
     ):
         return False
