@@ -1,6 +1,7 @@
 """Reference MCP server for an already-installed, local course."""
 
 import json
+import logging
 from pathlib import Path
 
 import anyio
@@ -9,6 +10,7 @@ from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from pydantic import StrictInt
 
 from tutr import __version__
+from tutr._engine.starters import prepare_lesson_entry
 from tutr._mcp.host import ElicitationHost, GateAttempt
 from tutr._mcp.projection import TOOL_NAMES, State, lesson_content, state
 from tutr.course import CourseError
@@ -28,10 +30,13 @@ from tutr.session import (
 
 RESOURCE = "tutr://session/lesson"
 RESOURCE_LIMIT = 65_536
+LOGGER = logging.getLogger(__name__)
 
 
 class LocalSession:
     def __init__(self, workspace: Path, course: str) -> None:
+        self.workspace = workspace
+        self.course = course
         self.host = ElicitationHost()
         self.session = Session.open(
             workspace, course, HostServices(learner_input=self.host)
@@ -39,9 +44,17 @@ class LocalSession:
         self.lock = anyio.Lock()
 
     def _apply(self, action: Action, revision: int, key: str) -> State:
-        return state(
-            self.session.apply(action, expected_revision=revision, request_key=key)
-        )
+        view = self.session.apply(action, expected_revision=revision, request_key=key)
+        if (
+            isinstance(action, Advance)
+            and view.position is not None
+            and view.position.step == "goal"
+            and self.session.view().revision == view.revision
+        ):
+            _, warning = prepare_lesson_entry(self.course, self.workspace, view)
+            if warning is not None:
+                LOGGER.warning("Lesson starter files were not copied.")
+        return state(view)
 
     async def apply(
         self, ctx: Context, action: Action, revision: int, key: str

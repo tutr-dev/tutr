@@ -155,6 +155,32 @@ def test_stdio_elicits_consent_for_each_help_kind(tmp_path):
     anyio.run(scenario)
 
 
+def test_stdio_advance_copies_lesson_starters_without_overwriting_on_retry(tmp_path):
+    install_course(REUSABLE_PROMPT, workspace=tmp_path)
+    prompt = tmp_path / "prompt.md"
+
+    async def accept(_context, _params):
+        return types.ElicitResult(action="accept", content={"confirmed": True})
+
+    async def scenario():
+        async with client(tmp_path, accept, course="reusable-prompt") as session:
+            current = await goal(session)
+            skipped = await action(session, "skip", current["revision"], "skip-choose")
+            revision = skipped["revision"]
+            assert not prompt.exists()
+            entered = await action(session, "advance", revision, "enter-write")
+            assert entered["position"] == {"lesson": "write", "step": "goal"}
+            assert (
+                prompt.read_bytes()
+                == (REUSABLE_PROMPT / "write/starter/prompt.md").read_bytes()
+            )
+            prompt.write_text("My prompt", encoding="utf-8")
+            assert await action(session, "advance", revision, "enter-write") == entered
+            assert prompt.read_text(encoding="utf-8") == "My prompt"
+
+    anyio.run(scenario)
+
+
 @pytest.mark.parametrize(
     ("response", "code"),
     [

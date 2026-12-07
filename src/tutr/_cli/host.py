@@ -14,8 +14,7 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import Literal
 
-from tutr._storage import CourseStore
-from tutr.course import InstalledCourse, PreparedProject, install_course
+from tutr.course import InstalledCourse, install_course
 from tutr.host import (
     AssessmentModeReport,
     AssessmentModeRequest,
@@ -129,21 +128,3 @@ class CliHost:
 
     def open(self, course: str, *, workspace: str) -> Session:
         return Session.open(workspace, course, self.services())
-
-    @staticmethod
-    def project(installed: InstalledCourse) -> PreparedProject | None:
-        """Return the committed project choice, or None before one is made.
-
-        Session views leave the project out, so this reads the committed record.
-        """
-        name = installed.course.summary["name"]
-        chosen = CourseStore.open(installed.workspace, name).read().record["project"]
-        if chosen is None:
-            return None
-        return PreparedProject(
-            root=installed.workspace / chosen["path"],
-            kind=chosen["kind"],
-            path=chosen["path"],
-            source=chosen.get("source"),
-            commit=chosen.get("commit"),
-        )
