@@ -103,6 +103,15 @@ def schema_violation(
         and list(problem.absolute_path)[:1] == ["checks"]
         and isinstance(problem.instance, (dict, list))
     )
+    if private_check and problem.validator == "not":
+        for field, check_kind in (("run", "an observation"), ("scope", "a command")):
+            if problem.validator_value == {"required": [field]}:
+                return Finding(
+                    code,
+                    path,
+                    f"The '{field}' field is not allowed for {check_kind} check.",
+                    json_pointer((*prefix, *problem.absolute_path)),
+                )
     if private_check:
         redact = "Tutor-only data"
     if redact is not None and problem.validator != "required":

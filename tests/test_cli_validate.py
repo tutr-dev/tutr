@@ -180,15 +180,29 @@ def test_schema_pointer_escapes_property_names():
     assert json_pointer(["a/b", "~1", 0, ""]) == "/a~1b/~01/0/"
 
 
-def test_malformed_check_does_not_expose_its_command(tmp_path, capsys):
+@pytest.mark.parametrize(
+    "declaration,message",
+    [
+        (
+            "  kind: observe\n  scope: [plan.md]\n  verify: Inspect the plan.\n",
+            "The 'run' field is not allowed for an observation check.",
+        ),
+        (
+            "  scope: [plan.md]\n",
+            "The 'scope' field is not allowed for a command check.",
+        ),
+    ],
+)
+def test_malformed_check_does_not_expose_its_command(
+    tmp_path, capsys, declaration, message
+):
     root = shutil.copytree(MINIMAL, tmp_path / "minimal")
     lesson = root / "intro/LESSON.md"
     secret = "private authored command"
     lesson.write_text(
         lesson.read_text().replace(
             "\n---\n",
-            f"\nchecks:\n- id: verify-plan\n  kind: observe\n  scope: [plan.md]\n"
-            f"  verify: Inspect the plan.\n  run: {secret}\n---\n",
+            f"\nchecks:\n- id: verify-plan\n{declaration}  run: {secret}\n---\n",
             1,
         )
     )
@@ -199,8 +213,7 @@ def test_malformed_check_does_not_expose_its_command(tmp_path, capsys):
             "code": "schema-lesson",
             "path": "intro/LESSON.md",
             "pointer": "/checks/0",
-            "message": "Tutor-only data does not meet the schema's not rule "
-            "(expected {'required': ['run']}).",
+            "message": message,
         }
     ]
     assert secret not in human
