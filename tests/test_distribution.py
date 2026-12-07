@@ -1,7 +1,9 @@
 """Wheel and source installs provide the same usable, typed local course reader."""
 
 import json
+import re
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,7 +13,7 @@ def check_package(consumer):
     installed = consumer.inspect()
     assert installed["version"] == installed["metadata_version"] == "0.1.0"
     assert installed["distribution_name"] == "tutr-dev"
-    assert installed["python"] == [3, 12, 11]
+    assert installed["python"] == list(sys.version_info[:3])
     assert Path(installed["file"]).is_relative_to(consumer.directory / "venv")
     assert installed["typed"] is True
     assert "Tutr SDK and CLI foundation." in installed["help"]
@@ -19,7 +21,10 @@ def check_package(consumer):
     assert help_result.returncode == 0
     assert installed["help"].strip() in help_result.stdout
     declared = {
-        requirement.split("==")[0].lower().replace("_", "-").replace(".", "-")
+        re.split(r"[<>=!~;\[ ]", requirement)[0]
+        .lower()
+        .replace("_", "-")
+        .replace(".", "-")
         for requirement in installed["requires"]
     }
     assert declared == {
@@ -164,7 +169,7 @@ assert retained.course.context == context
 assert prepare_project(retained, choice='own').kind == 'own'
 from filelock import UnixFileLock
 from tutr._storage import CourseStore
-assert UnixFileLock.__module__ == 'filelock._unix'
+assert '_unix' in UnixFileLock.__module__.split('.')
 store = CourseStore.open(current_workspace, 'minimal')
 started = store.start(expected_revision=0, request_key='start')
 assert started.record['profile'] == 'host-attested'

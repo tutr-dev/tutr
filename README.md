@@ -9,7 +9,7 @@ An open SDK and CLI that run [Agent Courses](https://github.com/agentcourses/age
 
 [![CI](https://github.com/tutr-dev/tutr/actions/workflows/gates.yml/badge.svg?branch=main)](https://github.com/tutr-dev/tutr/actions/workflows/gates.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](pyproject.toml)
+[![Python 3.12–3.14](https://img.shields.io/badge/python-3.12%E2%80%933.14-blue.svg)](pyproject.toml)
 [![Agent Courses 0.1](https://img.shields.io/badge/Agent%20Courses-0.1-informational.svg)](https://github.com/agentcourses/agentcourses)
 [![Status: early release](https://img.shields.io/badge/status-early%20release-orange.svg)](CHANGELOG.md)
 
@@ -129,7 +129,7 @@ print(course.summary["name"], [lesson.id for lesson in course.lessons])
 ```
 
 The distribution is `tutr-dev`; the import and the command are `tutr`.
-Python 3.12 is supported.
+Python 3.12, 3.13 and 3.14 are supported on macOS and Linux.
 
 ## Documentation
 

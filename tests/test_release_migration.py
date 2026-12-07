@@ -19,6 +19,18 @@ def test_release_distribution_keeps_the_tutr_import_and_command():
     assert project["scripts"] == {"tutr": "tutr.cli:main"}
 
 
+def test_runtime_requirements_leave_room_for_embedding_applications():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert project["requires-python"] == ">=3.12"
+    for requirement in project["dependencies"]:
+        name, _, floor = requirement.partition(">=")
+        assert name and floor, requirement
+        assert not any(operator in floor for operator in "=<>~!,"), requirement
+    classifiers = set(project["classifiers"])
+    for minor in ("3.12", "3.13", "3.14"):
+        assert f"Programming Language :: Python :: {minor}" in classifiers
+
+
 def test_only_current_contract_fixtures_remain_with_complete_provenance():
     contracts = FIXTURES / "contracts"
     assert {p.name for p in contracts.iterdir()} == {"0.1"}

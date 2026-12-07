@@ -101,7 +101,7 @@ tutr --help
 ```
 
 The distribution is `tutr-dev`; the command and Python import are `tutr`.
-Python 3.12 is required. Node is only needed to develop this repository or build these docs.
+Python 3.12 or later is required; 3.12, 3.13 and 3.14 are tested. Node is only needed to develop this repository or build these docs.
 These docs track the current repository. From an existing checkout, `uv tool install --python 3.12 .` is the local alternative.
 Git must be able to read the repository; private access requires configured credentials.
 
