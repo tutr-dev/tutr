@@ -1,5 +1,6 @@
 """Public recovery preflights every Git target before repairing derived files."""
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -87,9 +88,22 @@ def test_session_recovery_refusal_preserves_every_derived_file_and_outside_bytes
     assert list(outside.iterdir()) == [marker]
 
 
+# Without O_PATH or O_SEARCH, such as Python 3.12 on macOS, opening a directory
+# needs read permission, so Tutr refuses a parent it may only search.
+needs_search_open = pytest.mark.skipif(
+    not hasattr(os, "O_PATH") and not hasattr(os, "O_SEARCH"),
+    reason="this Python cannot open a directory with search permission only",
+)
+
+
 @pytest.mark.parametrize(
     "case",
-    ["search-only-git", "search-only-plain", "read-only-exclude", "read-only-later"],
+    [
+        pytest.param("search-only-git", marks=needs_search_open),
+        pytest.param("search-only-plain", marks=needs_search_open),
+        "read-only-exclude",
+        "read-only-later",
+    ],
 )
 def test_restricted_workspaces_install_and_read_without_needless_access(tmp_path, case):
     outer = tmp_path / "outer"
