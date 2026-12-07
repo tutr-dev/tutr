@@ -292,6 +292,18 @@ def test_quiz_key_and_option_requirements(course, options, key):
     refuses(course, "req-quiz")
 
 
+def test_scalar_quiz_key_points_into_the_key_file(course):
+    add_quiz(course, options=2, key="- 0\n")
+    with pytest.raises(CourseError) as error:
+        open_course(course)
+    [finding] = error.value.findings
+    assert (finding.code, finding.path, finding.pointer) == (
+        "req-quiz",
+        "learn/make/tutor/quiz.yaml",
+        "/0",
+    )
+
+
 def test_catalogue_optional_authored_fields_only(course):
     change(
         course / "COURSE.md",

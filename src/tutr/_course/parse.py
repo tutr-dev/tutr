@@ -68,7 +68,14 @@ def schema_finding(value: object, kind: str, path: str, code: str) -> Finding | 
     problem = next(validator.iter_errors(value), None)
     if problem is None:
         return None
-    if kind in {"rubric", "quiz"} and problem.validator != "required":
+    private_check = (
+        kind == "lesson"
+        and list(problem.absolute_path)[:1] == ["checks"]
+        and isinstance(problem.instance, (dict, list))
+    )
+    if (
+        kind in {"rubric", "quiz"} or private_check
+    ) and problem.validator != "required":
         # The validator's message can quote the rejected value or its children.
         message = (
             f"Tutor-only data does not meet the schema's {problem.validator} "
