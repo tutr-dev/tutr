@@ -39,6 +39,25 @@ Under it, Tutr records the host's word and labels it as such.
 The plugin's skill tells the agent to relay replies honestly; that is guidance, not enforcement.
 A host that wants stronger evidence can collect consent in its own interface, such as an MCP elicitation, before reporting it.
 
+## Local MCP
+
+The [reference server](cli.md#serving-a-local-mcp-session) serves one installed
+course selected by its operator, over stdio. It opens no network listener and
+exposes no raw project files, commands, learner replies, quiz keys or rubrics.
+It does not supply execution, observation, native edit locks or judgement.
+A capable client receives a server-originated confirmation form. The server
+does not treat words supplied in tool arguments as consent. The client can
+still lie about having asked; form elicitation does not change the assurance profile.
+
+Run the server only for a trusted local client, under an account with the
+minimum filesystem access it needs. Authorised actions may write session
+state and prepare a declared local project. Do not share a learner workspace
+with an untrusted client or expose the stdio server through an unauthenticated
+network bridge. A hosted integration needs isolated per-learner state, an
+authorisation boundary and a protocol that does not carry private learner replies.
+
+See [host qualification](hosts.md) for what has actually been tested.
+
 ## Out of scope
 
 - A host or agent that lies on purpose. Its reports are recorded as its own.
