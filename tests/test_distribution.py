@@ -29,6 +29,9 @@ def check_package(consumer):
         "referencing",
         "filelock",
         "tzdata",
+        "langcodes",
+        "packaging",
+        "rfc3986-validator",
     }
     assert installed["extras"] == []
     distributions = {
@@ -43,6 +46,9 @@ def check_package(consumer):
         "referencing",
         "filelock",
         "tzdata",
+        "langcodes",
+        "packaging",
+        "rfc3986-validator",
     } <= distributions
     assert "tutr" not in distributions
     assert not distributions.intersection(

@@ -66,6 +66,15 @@ wheels = [
 ]
 
 [[package]]
+name = "langcodes"
+version = "3.5.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a9/75/f9edc5d72945019312f359e69ded9f82392a81d49c5051ed3209b100c0d2/langcodes-3.5.1.tar.gz", hash = "sha256:40bff315e01b01d11c2ae3928dd4f5cbd74dd38f9bd912c12b9a3606c143f731", size = 191084, upload-time = "2025-12-02T16:22:01.627Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/dd/c1/d10b371bcba7abce05e2b33910e39c33cfa496a53f13640b7b8e10bb4d2b/langcodes-3.5.1-py3-none-any.whl", hash = "sha256:b6a9c25c603804e2d169165091d0cdb23934610524a21d226e4f463e8e958a72", size = 183050, upload-time = "2025-12-02T16:21:59.954Z" },
+]
+
+[[package]]
 name = "markdown-it-py"
 version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -166,6 +175,15 @@ wheels = [
 ]
 
 [[package]]
+name = "rfc3986-validator"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/da/88/f270de456dd7d11dcc808abfa291ecdd3f45ff44e3b549ffa01b126464d0/rfc3986_validator-0.1.1.tar.gz", hash = "sha256:3d44bde7921b3b9ec3ae4e3adca370438eccebc676456449b145d533b240d055", size = 6760, upload-time = "2019-10-28T16:00:19.144Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9e/51/17023c0f8f1869d8806b979a2bffa3f861f26a3f1a66b094288323fba52f/rfc3986_validator-0.1.1-py2.py3-none-any.whl", hash = "sha256:2f235c432ef459970b4306369336b9d5dbdda31b510ca1e327636e01f528bfa9", size = 4242, upload-time = "2019-10-28T16:00:13.976Z" },
+]
+
+[[package]]
 name = "rpds-py"
 version = "2026.9.1"
 source = { registry = "https://pypi.org/simple" }
@@ -241,8 +259,11 @@ source = { editable = "." }
 dependencies = [
     { name = "filelock" },
     { name = "jsonschema" },
+    { name = "langcodes" },
     { name = "markdown-it-py" },
+    { name = "packaging" },
     { name = "referencing" },
+    { name = "rfc3986-validator" },
     { name = "ruamel-yaml" },
     { name = "tzdata" },
 ]
@@ -258,8 +279,11 @@ dev = [
 requires-dist = [
     { name = "filelock", specifier = "==3.20.0" },
     { name = "jsonschema", specifier = "==4.26.0" },
+    { name = "langcodes", specifier = "==3.5.1" },
     { name = "markdown-it-py", specifier = "==4.2.0" },
+    { name = "packaging", specifier = "==26.3" },
     { name = "referencing", specifier = "==0.37.0" },
+    { name = "rfc3986-validator", specifier = "==0.1.1" },
     { name = "ruamel-yaml", specifier = "==0.19.1" },
     { name = "tzdata", specifier = "==2026.6" },
 ]

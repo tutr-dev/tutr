@@ -340,11 +340,11 @@ def test_curriculum_requires_lesson_links_without_duplicates(tmp_path, contents)
 def test_directory_alias_cannot_expose_tutor_descendant(course):
     assets = course / "learn/finish/assets"
     assets.mkdir()
+    (assets / "overview.md").write_text("Resources overview.\n")
     (assets / "notes").symlink_to("../tutor", target_is_directory=True)
     lesson = course / "learn/finish/LESSON.md"
-    # A link is judged by its own target, so a folder holding the alias is linkable.
     with lesson.open("a") as file:
-        file.write("\n[resources](assets)\n")
+        file.write("\n[resources](assets/overview.md)\n")
     assert open_course(course).lessons[-1].id == "finish"
     with lesson.open("a") as file:
         file.write("\n[notes](assets/notes)\n")

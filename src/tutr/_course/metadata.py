@@ -1,12 +1,45 @@
 """Validate Tutr's course metadata and freeze known JSON data."""
 
+import re
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
+from langcodes import tag_is_valid
+from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
+
 from tutr._course.identity import refuse
-from tutr.course import FeedbackDefinition, Finding, JsonValue, TutorStyle
+from tutr._course.parse import Tree
+from tutr.course import CourseError, FeedbackDefinition, Finding, JsonValue, TutorStyle
+
+
+def spdx_identifier(value: str) -> bool:
+    if not re.fullmatch(r"[A-Za-z0-9.-]+", value) or value.lower().startswith(
+        "licenseref-"
+    ):
+        return False
+    try:
+        canonicalize_license_expression(value)
+    except InvalidLicenseExpression:
+        return False
+    return True
+
+
+def validate_license(license_name: str, tree: Tree) -> None:
+    if spdx_identifier(license_name):
+        return
+    code, path = "schema-course", "COURSE.md"
+    message = "License must be an SPDX identifier or a file inside the course."
+    if license_name.startswith("/"):
+        refuse(code, path, message)
+    try:
+        target = tree.resolve(license_name, path, code)
+    except CourseError:
+        refuse(code, path, message)
+    entry = tree.entries.get(target)
+    if entry is None or entry.kind != "f" or tree.is_protected(target):
+        refuse(code, path, message)
 
 
 def course_metadata(
@@ -17,6 +50,11 @@ def course_metadata(
     result: dict[str, JsonValue] = {
         key: raw[key] for key in ("language", "author", "homepage") if key in raw
     }
+    language = raw.get("language")
+    if isinstance(language, str) and (
+        not re.fullmatch(r"[A-Za-z0-9-]+", language) or not tag_is_valid(language)
+    ):
+        refuse("schema-course", "COURSE.md", "Metadata language must be a BCP 47 tag.")
     warnings: list[Finding] = []
     feedback = None
     style = None

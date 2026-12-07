@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import Any, Protocol, cast
 from urllib.parse import unquote, urlsplit
 
-from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStubs]
+from jsonschema import Draft202012Validator, FormatChecker  # type: ignore[reportMissingTypeStubs]
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from referencing import Registry, Resource
@@ -34,6 +34,7 @@ SCHEMAS: dict[str, Any] = {
 REGISTRY: Registry[Any] = Registry[Any]().with_resources(
     (schema["$id"], Resource.from_contents(schema)) for schema in SCHEMAS.values()
 )
+COURSE_FORMATS = FormatChecker(formats=("uri",))
 
 
 def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
@@ -58,7 +59,9 @@ def json_pointer(parts: Iterable[str | int]) -> str:
 
 
 def schema_finding(value: object, kind: str, path: str, code: str) -> Finding | None:
-    validator: Any = Draft202012Validator(SCHEMAS[kind], registry=REGISTRY)
+    validator: Any = Draft202012Validator(
+        SCHEMAS[kind], registry=REGISTRY, format_checker=COURSE_FORMATS
+    )
     problem = next(validator.iter_errors(value), None)
     if problem is None:
         return None
@@ -384,7 +387,6 @@ class Tree:
                 refuse("req-course-links", path, "A file-relative link is unsafe.")
             joined = str(PurePosixPath(path).parent / decoded) if decoded else path
             resolved = self.resolve(joined, path, "req-course-links")
-            # The link's own target is judged; a linked folder may hold tutor/.
             if not tutor_addressed and (
                 "tutor" in resolved.split("/") or self.is_protected(resolved)
             ):
@@ -393,6 +395,9 @@ class Tree:
                     path,
                     "Learner text cannot link into tutor material.",
                 )
+            entry = self.entries.get(resolved)
+            if entry is None or entry.kind != "f":
+                refuse("req-course-links", path, "A relative link must target a file.")
 
 
 def project_link(target: str, path: str) -> None:

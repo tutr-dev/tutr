@@ -98,6 +98,8 @@ tutr start my-course
 
 Validation is local and read-only. It does not install a course or execute authored commands.
 `--strict` also refuses warnings, so you can catch unknown optional fields before sharing the course.
+Relative Markdown links must point to files, not folders. For example, link to a folder's `README.md`.
+If you supply them, use an absolute URI for `metadata.homepage`, a BCP 47 tag for `metadata.language` and an SPDX identifier or a course file for `license`.
 
 After editing the source, an existing installation still uses its pinned snapshot.
 Use an [explicit course upgrade](upgrades.md) to accept new content for an existing session.

@@ -16,7 +16,7 @@ from tutr._course.declarations import (
     unique,
 )
 from tutr._course.identity import Entry, identity, refuse, snapshot
-from tutr._course.metadata import course_metadata
+from tutr._course.metadata import course_metadata, validate_license
 from tutr._course.parse import (
     Document,
     Tree,
@@ -247,6 +247,8 @@ def read_entries(
             "unsupported-spec", "COURSE.md", 'The exact string spec: "0.1" is required.'
         )
     validate(meta, "course", "COURSE.md")
+    if "license" in meta:
+        validate_license(meta["license"], tree)
     if meta["name"] != name:
         refuse(
             "req-course-name",
