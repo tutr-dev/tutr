@@ -87,6 +87,7 @@ def test_validate_invalid_course(tmp_path, capsys):
     "path,field,value,pointer",
     [
         ("COURSE.md", None, {}, ""),
+        ("intro/LESSON.md", "strat", "00:30", "/0"),
         ("intro/LESSON.md", "url", "http://video.example/intro", "/0/url"),
         ("COURSE.md", "url", "https:///missing-host", "/0/url"),
         ("intro/LESSON.md", "url", "https://video.example/invalid%z0", "/0/url"),
@@ -131,6 +132,11 @@ def test_invalid_companion_video_points_to_the_authored_field(
         location,
     )
     assert f"{path} (pointer {location}): schema-videos:" in human
+    if field == "strat":
+        assert (
+            finding["message"]
+            == "Video metadata contains fields the schema does not allow."
+        )
     assert "credentials@" not in (json.dumps(envelope) + human)
     assert "Outside the course" not in (json.dumps(envelope) + human)
 

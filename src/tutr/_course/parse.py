@@ -114,7 +114,9 @@ def schema_violation(
                 )
     if private_check:
         redact = "Tutor-only data"
-    if redact is not None and problem.validator != "required":
+    if redact is not None and problem.validator == "additionalProperties":
+        message = f"{redact} contains fields the schema does not allow."
+    elif redact is not None and problem.validator != "required":
         # The validator's message can quote the rejected value or its children.
         message = (
             f"{redact} does not meet the schema's {problem.validator} "

@@ -13,6 +13,7 @@ SCHEMA = {
     "type": "array",
     "items": {
         "type": "object",
+        "additionalProperties": False,
         "required": ["url", "title"],
         "properties": {
             "url": {"type": "string", "format": "uri"},
