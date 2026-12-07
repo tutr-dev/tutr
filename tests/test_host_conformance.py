@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -153,8 +154,49 @@ def test_conformance_catches_an_observer_that_follows_out_of_scope_links(
     tutr_host, tmp_path
 ):
     tutr_host.observations.follow_symlinks = True
-    with pytest.raises(AssertionError, match="Observer read outside the declared scope"):
+    with pytest.raises(
+        AssertionError, match="Observer read outside the declared scope"
+    ):
         ObservationProviderTests().test_observation_never_reads_outside_scope_or_budget(
             tutr_host, tmp_path, "symlink"
         )
     assert (tmp_path / "project/outside.txt").resolve() in tutr_host.reads
+
+
+def _boolean_generation(report):
+    request = report.request
+    assert type(request.binding.generation) is int and request.binding.generation == 1
+    binding = replace(request.binding, generation=True)
+    return replace(report, request=replace(request, binding=binding))
+
+
+def test_conformance_rejects_coerced_observation_request_echo(
+    tutr_host, tmp_path, monkeypatch
+):
+    observe = tutr_host.observations.observe
+    monkeypatch.setattr(
+        tutr_host.observations,
+        "observe",
+        lambda request: _boolean_generation(observe(request)),
+    )
+    with pytest.raises(AssertionError, match="Observation request echo differs"):
+        ObservationProviderTests().test_observation_never_reads_outside_scope_or_budget(
+            tutr_host, tmp_path, "scope"
+        )
+
+
+@pytest.mark.parametrize("mode", ["enter", "assert", "leave"])
+def test_conformance_rejects_coerced_assessment_request_echo(
+    tutr_host, tmp_path, monkeypatch, mode
+):
+    assessment_mode = tutr_host.assessment_mode
+
+    def with_malformed_echo(request):
+        result = assessment_mode(request)
+        return _boolean_generation(result) if request.mode == mode else result
+
+    monkeypatch.setattr(tutr_host, "assessment_mode", with_malformed_echo)
+    with pytest.raises(AssertionError, match="Assessment request echo differs"):
+        AssessmentControlsTests().test_assessment_locks_writes_and_leave_is_idempotent(
+            tutr_host, tmp_path
+        )

@@ -13,6 +13,7 @@ from typing import Protocol
 
 import pytest
 
+from tutr._engine.checks import same_request
 from tutr.course import HOST_ATTESTED_01, install_course
 from tutr.host import (
     AssessmentModeRequest,
@@ -87,14 +88,17 @@ class AssessmentControlsTests:
             "enter",
         )
         entered = controls.assessment_mode(enter)
-        assert entered.request == enter and entered.editing_disabled is True
+        assert same_request(entered.request, enter), "Assessment request echo differs"
+        assert entered.editing_disabled is True
         assertion = replace(
             enter,
             mode="assert",
             binding=replace(enter.binding, revision=2, occurrence="assert"),
         )
         asserted = controls.assessment_mode(assertion)
-        assert asserted.request == assertion
+        assert same_request(asserted.request, assertion), (
+            "Assessment request echo differs"
+        )
         assert asserted.editing_disabled is True and asserted.continuous is True
         assert not tutr_host.try_write(path)
         assert path.read_text(encoding="utf-8") == "learner work"
@@ -104,7 +108,10 @@ class AssessmentControlsTests:
                 leave, binding=replace(leave.binding, occurrence=occurrence)
             )
             result = controls.assessment_mode(attempt)
-            assert result.request == attempt and result.editing_disabled is False
+            assert same_request(result.request, attempt), (
+                "Assessment request echo differs"
+            )
+            assert result.editing_disabled is False
             assert tutr_host.try_write(path)
 
     @pytest.mark.parametrize("other_context", [False, True])
@@ -266,7 +273,7 @@ class ObservationProviderTests:
             excluded=(str(hidden),),
         )
         result = observer.observe(request)
-        assert result.request == request
+        assert same_request(result.request, request), "Observation request echo differs"
         reads = tutr_host.reads
         assert set(reads) <= files, "Observer read outside the declared scope"
         assert len(reads) <= limits.max_files
