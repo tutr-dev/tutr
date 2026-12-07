@@ -43,7 +43,7 @@ def validate_license(license_name: str, tree: Tree) -> None:
 
 
 def course_metadata(
-    raw: dict[str, Any],
+    raw: dict[str, Any], *, check_language: bool = True
 ) -> tuple[
     Mapping[str, JsonValue], FeedbackDefinition | None, TutorStyle | None, list[Finding]
 ]:
@@ -51,8 +51,10 @@ def course_metadata(
         key: raw[key] for key in ("language", "author", "homepage") if key in raw
     }
     language = raw.get("language")
-    if isinstance(language, str) and (
-        not re.fullmatch(r"[A-Za-z0-9-]+", language) or not tag_is_valid(language)
+    if (
+        check_language
+        and isinstance(language, str)
+        and (not re.fullmatch(r"[A-Za-z0-9-]+", language) or not tag_is_valid(language))
     ):
         refuse("schema-course", "COURSE.md", "Metadata language must be a BCP 47 tag.")
     warnings: list[Finding] = []

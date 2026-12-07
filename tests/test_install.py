@@ -77,6 +77,39 @@ def test_local_pin_retains_bytes_and_context(source, workspace):
     assert json.loads((workspace / ".agents/courses.lock").read_text()) == lock
 
 
+def test_cli_resumes_an_existing_pin_with_a_legacy_directory_link(
+    source, workspace, monkeypatch, capsys
+):
+    from tutr._course import install
+    from tutr._course.reader import read_entries
+
+    manifest = source / "COURSE.md"
+    manifest.write_text(manifest.read_text() + "\n[Project assets](assets/)\n")
+    args = ["--workspace", str(workspace), "--json"]
+    with monkeypatch.context() as legacy:
+        legacy.setattr(
+            install,
+            "read_entries",
+            lambda entries, name, **options: read_entries(
+                entries, name, **{**options, "retained": True}
+            ),
+        )
+        assert main(["start", str(source), *args]) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["position"]["step"] == "goal"
+
+    with fails("invalid_course", "req-course-links"):
+        open_course(source)
+    with fails("invalid_course", "req-course-links"):
+        install_course(source, workspace=workspace)
+    assert main(["start", source.name, *args]) == 0
+    resumed = json.loads(capsys.readouterr().out)
+    assert (resumed["position"], resumed["revision"]) == (
+        first["position"],
+        first["revision"],
+    )
+
+
 def test_explicit_choice_and_preflight_collision(source, workspace):
     installed = install_course(source, workspace=workspace)
     before = sorted(workspace.rglob("*"))
