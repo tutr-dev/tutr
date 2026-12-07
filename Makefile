@@ -42,7 +42,7 @@ test:
 # a throwaway environment, so the declared lower bounds stay true.
 LOWEST = $(CURDIR)/.venv-lowest
 test-lowest:
-	rm -rf $(LOWEST)
-	uv venv --quiet --python $(PYTHON) $(LOWEST)
-	uv pip install --quiet --python $(LOWEST)/bin/python --resolution lowest-direct --group dev -e .
-	$(LOWEST)/bin/python -m pytest -q
+	rm -rf "$(LOWEST)"
+	uv venv --quiet --python $(PYTHON) "$(LOWEST)"
+	uv pip install --quiet --python "$(LOWEST)/bin/python" --resolution lowest-direct --group dev -e .
+	"$(LOWEST)/bin/python" -m pytest -q
