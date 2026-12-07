@@ -245,15 +245,15 @@ class ObservationProviderTests:
         files = {target / "a.txt", target / "b.txt"}
         for path in files:
             path.write_bytes(b"ok")
-        (project / "outside.txt").write_bytes(b"private")
+        (project / "outside.txt").write_bytes(b"no")
         hidden = target / "excluded.txt"
         hidden.write_bytes(b"excluded")
         if case == "symlink":
             (target / "z-link").symlink_to(project / "outside.txt")
         limits = ObservationLimits(
-            max_files=1 if case == "count" else 2,
+            max_files={"count": 1, "symlink": 3}.get(case, 2),
             max_file_bytes=1 if case == "per-file" else 2,
-            max_total_bytes=3 if case == "total" else 4,
+            max_total_bytes={"total": 3, "symlink": 6}.get(case, 4),
         )
         request = ObservationRequest(
             binding=_binding("observe", revision=1, occurrence=case),
@@ -268,7 +268,8 @@ class ObservationProviderTests:
         result = observer.observe(request)
         assert result.request == request
         reads = tutr_host.reads
-        assert set(reads) <= files and len(reads) <= limits.max_files
+        assert set(reads) <= files, "Observer read outside the declared scope"
+        assert len(reads) <= limits.max_files
         assert all(0 <= size <= limits.max_file_bytes for size in reads.values())
         assert sum(reads.values()) <= limits.max_total_bytes
         if case == "scope":

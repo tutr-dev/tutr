@@ -97,6 +97,7 @@ class CommandProvider:
 
 
 class ObservationProvider:
+    follow_symlinks = False
     capabilities = ObservationCapabilities(scope_contained=True, bounded_reads=True)
 
     def __init__(self, host):
@@ -116,6 +117,8 @@ class ObservationProvider:
         ]
         remaining = request.limits.max_total_bytes
         for index, path in enumerate(files):
+            if self.follow_symlinks:
+                path = path.resolve()
             if (
                 index >= request.limits.max_files
                 or path.is_symlink()
@@ -144,3 +147,14 @@ class TestCommands(CommandProviderTests):
 
 class TestObservation(ObservationProviderTests):
     pass
+
+
+def test_conformance_catches_an_observer_that_follows_out_of_scope_links(
+    tutr_host, tmp_path
+):
+    tutr_host.observations.follow_symlinks = True
+    with pytest.raises(AssertionError, match="Observer read outside the declared scope"):
+        ObservationProviderTests().test_observation_never_reads_outside_scope_or_budget(
+            tutr_host, tmp_path, "symlink"
+        )
+    assert (tmp_path / "project/outside.txt").resolve() in tutr_host.reads
