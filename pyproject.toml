@@ -38,7 +38,7 @@ dependencies = [
     "referencing>=0.31",
     "rfc3986-validator>=0.1.1",
     "ruamel-yaml>=0.18",
-    "tzdata>=2024.1",
+    "tzdata>=2025.2",
 ]
 
 [project.urls]

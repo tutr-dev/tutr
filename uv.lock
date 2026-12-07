@@ -369,7 +369,7 @@ requires-dist = [
     { name = "referencing", specifier = ">=0.31" },
     { name = "rfc3986-validator", specifier = ">=0.1.1" },
     { name = "ruamel-yaml", specifier = ">=0.18" },
-    { name = "tzdata", specifier = ">=2024.1" },
+    { name = "tzdata", specifier = ">=2025.2" },
 ]
 
 [package.metadata.requires-dev]
