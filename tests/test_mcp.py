@@ -12,6 +12,7 @@ from tutr.cli import main
 from tutr.course import install_course
 
 COURSE = Path(__file__).parent / "fixtures/tutr/quickstart"
+REUSABLE_PROMPT = Path(__file__).parents[1] / "examples/reusable-prompt"
 RESOURCE = "tutr://session/lesson"
 
 
@@ -23,7 +24,9 @@ def test_mcp_explains_optional_dependency(monkeypatch, capsys):
 
 
 @asynccontextmanager
-async def client(workspace, callback=None) -> AsyncIterator[ClientSession]:
+async def client(
+    workspace, callback=None, *, course="quickstart"
+) -> AsyncIterator[ClientSession]:
     process = StdioServerParameters(
         command=sys.executable,
         args=[
@@ -34,7 +37,7 @@ async def client(workspace, callback=None) -> AsyncIterator[ClientSession]:
             "--workspace",
             str(workspace),
             "--course",
-            "quickstart",
+            course,
         ],
     )
     with anyio.fail_after(15):
@@ -107,6 +110,47 @@ def test_stdio_discovers_teaches_and_replays_without_duplicate_consent(tmp_path)
             assert status.structured_content == moved
             assert await action(session, "advance", before, "leave-goal") == moved
             assert len(prompts) == 2
+
+    anyio.run(scenario)
+
+
+def test_stdio_elicits_consent_for_each_help_kind(tmp_path):
+    install_course(REUSABLE_PROMPT, workspace=tmp_path)
+    prompts = []
+
+    async def accept(_context, params):
+        prompts.append(params.message)
+        return types.ElicitResult(action="accept", content={"confirmed": True})
+
+    async def scenario():
+        async with client(tmp_path, accept, course="reusable-prompt") as session:
+            current = await goal(session)
+            skipped = await action(session, "skip", current["revision"], "skip-choose")
+            current = await action(
+                session, "advance", skipped["revision"], "enter-write"
+            )
+            assert current["position"] == {"lesson": "write", "step": "goal"}
+            prompts.clear()
+            for level in range(1, 6):
+                revision = current["revision"]
+                current = await action(
+                    session, "request_hint", revision, f"help-{level}", level=level
+                )
+                assert current["revision"] == revision + 1
+                if level == 1:
+                    resource = (await session.read_resource(RESOURCE)).contents[0]
+                    assert isinstance(resource, types.TextResourceContents)
+                    assert json.loads(resource.text)["hint"] == (
+                        "Start from the last time you did this task by hand. "
+                        "Write down what you asked for."
+                    )
+            assert prompts == [
+                "Would you like the next hint?",
+                "Would you like the next hint?",
+                "Would you like the next hint?",
+                "Would you like to go over this lesson again?",
+                "Would you like a worked example?",
+            ]
 
     anyio.run(scenario)
 

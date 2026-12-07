@@ -13,6 +13,9 @@ from tutr.host import Attribution, CallReport, CallRequest, GateReport, GateRequ
 PROMPTS = {
     "project": "Do you agree to use the selected project for this course?",
     "goal": "Are you ready to continue from the lesson goal?",
+    "hint": "Would you like the next hint?",
+    "reteach": "Would you like to go over this lesson again?",
+    "worked-example": "Would you like a worked example?",
     "review": "Are you ready to continue from review?",
     "skip": "Do you want to skip this lesson without earning a pass?",
     "revise": "Do you want to return to revise your work?",
