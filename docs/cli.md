@@ -264,7 +264,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete`, `assurance`, `streak` and `badges`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
 | `created` | On `course init` success, the files created relative to the course directory. |
-| `findings` | On validation failure, diagnostic objects with `code`, `path`, `message`, and an optional schema `pointer`. |
+| `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
 | `summary`, `identity` | On validation success, the catalogue-safe metadata and captured content identity. |
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
 

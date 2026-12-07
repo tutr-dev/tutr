@@ -1,6 +1,5 @@
 """Read fixed tutor-only rubric and quiz resources without exposing answers."""
 
-from dataclasses import replace
 from typing import Any, cast
 
 from tutr._course.identity import refuse
@@ -14,7 +13,7 @@ from tutr._course.parse import (
     schema_finding,
     yaml_value,
 )
-from tutr.course import CourseError, QuizQuestion, RubricDefinition
+from tutr.course import CourseError, Finding, QuizQuestion, RubricDefinition
 
 
 def rubric_for(doc: Document, path: str, tree: Tree) -> RubricDefinition | None:
@@ -65,7 +64,7 @@ def quiz_for(doc: Document, path: str, tree: Tree) -> tuple[QuizQuestion, ...]:
             if index.isdecimal() and not isinstance(
                 cast(list[Any], key)[int(index)], dict
             ):
-                finding = replace(finding, path=path)
+                finding = Finding(finding.code, path, finding.message, finding.pointer)
         raise CourseError("invalid_course", finding) from None
     if not isinstance(key, list) or len(cast(list[Any], key)) != len(items):
         refuse("req-quiz", key_path, "Quiz key must have one entry per question.")
