@@ -232,7 +232,7 @@ def verify(root: Path, entry: Mapping[str, Any]) -> InstalledCourse:
             "req-course-pin",
             "Retained course bytes differ from the installed pin.",
         )
-    course = read_entries(captured, entry["name"], context=selected)
+    course = read_entries(captured, entry["name"], context=selected, retained=True)
     if course.summary.get("version") != entry.get("version"):
         error(
             "pin_conflict",

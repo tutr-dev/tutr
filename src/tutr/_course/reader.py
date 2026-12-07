@@ -241,11 +241,15 @@ def lesson_definition(
 
 
 def read_entries(
-    captured: Mapping[str, Entry], name: str, *, context: ContractContext | None = None
+    captured: Mapping[str, Entry],
+    name: str,
+    *,
+    context: ContractContext | None = None,
+    retained: bool = False,
 ) -> CourseDefinition:
     """Validate one captured byte view, retaining resource inode relationships."""
     pinned_identity = identity(captured)
-    tree = Tree(captured)
+    tree = Tree(captured, allow_directory_links=retained)
     course = document(tree.text("COURSE.md"), "COURSE.md")
     meta = course.metadata
     selected = interpretation(context)
@@ -253,8 +257,8 @@ def read_entries(
         refuse(
             "unsupported-spec", "COURSE.md", 'The exact string spec: "0.1" is required.'
         )
-    validate(meta, "course", "COURSE.md")
-    if "license" in meta:
+    validate(meta, "course", "COURSE.md", check_formats=not retained)
+    if not retained and "license" in meta:
         validate_license(meta["license"], tree)
     if meta["name"] != name:
         refuse(
@@ -322,7 +326,7 @@ def read_entries(
                 )
             validate_subtree(tree, resolved, "COURSE.md", "req-project-source")
     metadata, feedback, style, metadata_warnings = course_metadata(
-        meta.get("metadata", {})
+        meta.get("metadata", {}), check_language=not retained
     )
     warnings.extend(metadata_warnings)
     summary = MappingProxyType(

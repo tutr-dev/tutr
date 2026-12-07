@@ -40,7 +40,9 @@ REGISTRY: Registry[Any] = Registry[Any]().with_resources(
 COURSE_FORMATS = FormatChecker(formats=("uri",))
 
 
-def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
+def validate(
+    metadata: dict[str, Any], kind: str, path: str, *, check_formats: bool = True
+) -> None:
     authored_metadata = metadata.get("metadata")
     if (
         kind == "course"
@@ -50,7 +52,9 @@ def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
         )
     ):
         refuse("schema-course", path, "Metadata keys must be strings.")
-    finding = schema_finding(metadata, kind, path, "schema-" + kind)
+    finding = schema_finding(
+        metadata, kind, path, "schema-" + kind, check_formats=check_formats
+    )
     if finding is not None:
         raise CourseError("invalid_course", finding) from None
 
@@ -61,13 +65,17 @@ def json_pointer(parts: Iterable[str | int]) -> str:
     )
 
 
-def schema_finding(value: object, kind: str, path: str, code: str) -> Finding | None:
+def schema_finding(
+    value: object, kind: str, path: str, code: str, *, check_formats: bool = True
+) -> Finding | None:
     return schema_violation(
         value,
         SCHEMAS[kind],
         path,
         code,
         redact="Tutor-only data" if kind in {"rubric", "quiz"} else None,
+        check_formats=check_formats,
+        lesson=kind == "lesson",
     )
 
 
@@ -79,13 +87,24 @@ def schema_violation(
     *,
     prefix: tuple[str, ...] = (),
     redact: str | None = None,
+    check_formats: bool = True,
+    lesson: bool = False,
 ) -> Finding | None:
     validator: Any = Draft202012Validator(
-        schema, registry=REGISTRY, format_checker=COURSE_FORMATS
+        schema,
+        registry=REGISTRY,
+        format_checker=COURSE_FORMATS if check_formats else None,
     )
     problem = next(validator.iter_errors(value), None)
     if problem is None:
         return None
+    private_check = (
+        lesson
+        and list(problem.absolute_path)[:1] == ["checks"]
+        and isinstance(problem.instance, (dict, list))
+    )
+    if private_check:
+        redact = "Tutor-only data"
     if redact is not None and problem.validator != "required":
         # The validator's message can quote the rejected value or its children.
         message = (
@@ -237,8 +256,11 @@ def list_items(tokens: list[Token], ordered: bool | None) -> list[list[Token]]:
 class Tree:
     """Resolve authored links in the captured identity-included namespace only."""
 
-    def __init__(self, entries: Mapping[str, Entry]) -> None:
+    def __init__(
+        self, entries: Mapping[str, Entry], *, allow_directory_links: bool = False
+    ) -> None:
         self.entries = entries
+        self.allow_directory_links = allow_directory_links
         self.directories: set[str] = {""}
         for path, entry in entries.items():
             parts = path.split("/")
@@ -420,7 +442,9 @@ class Tree:
                     "Learner text cannot link into tutor material.",
                 )
             entry = self.entries.get(resolved)
-            if entry is None or entry.kind != "f":
+            if not (self.allow_directory_links and resolved in self.directories) and (
+                entry is None or entry.kind != "f"
+            ):
                 refuse("req-course-links", path, "A relative link must target a file.")
 
 

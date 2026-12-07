@@ -30,6 +30,7 @@ def check_package(consumer):
         "filelock",
         "tzdata",
         "langcodes",
+        "language-tags",
         "packaging",
         "rfc3986-validator",
     }
@@ -47,6 +48,7 @@ def check_package(consumer):
         "filelock",
         "tzdata",
         "langcodes",
+        "language-tags",
         "packaging",
         "rfc3986-validator",
     } <= distributions

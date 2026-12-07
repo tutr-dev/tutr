@@ -1,4 +1,7 @@
-# Course validation codes
+---
+title: Course validation codes
+description: Find Tutr validation codes and their Agent Courses reference equivalents.
+---
 
 `tutr course validate` and the Python SDK use Tutr's stable finding codes.
 The Agent Courses reference reader uses different codes for some of the same rules.

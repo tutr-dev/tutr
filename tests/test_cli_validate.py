@@ -180,6 +180,38 @@ def test_schema_pointer_escapes_property_names():
     assert json_pointer(["a/b", "~1", 0, ""]) == "/a~1b/~01/0/"
 
 
+def test_malformed_check_does_not_expose_its_command(tmp_path, capsys):
+    root = shutil.copytree(MINIMAL, tmp_path / "minimal")
+    lesson = root / "intro/LESSON.md"
+    secret = "private authored command"
+    lesson.write_text(
+        lesson.read_text().replace(
+            "\n---\n",
+            f"\nchecks:\n- id: verify-plan\n  kind: observe\n  scope: [plan.md]\n"
+            f"  verify: Inspect the plan.\n  run: {secret}\n---\n",
+            1,
+        )
+    )
+    assert main(["course", "validate", str(root), "--json"]) == 2
+    value, human = read_envelope(capsys)
+    assert value["findings"] == [
+        {
+            "code": "schema-lesson",
+            "path": "intro/LESSON.md",
+            "pointer": "/checks/0",
+            "message": "Tutor-only data does not meet the schema's not rule "
+            "(expected {'required': ['run']}).",
+        }
+    ]
+    assert secret not in human
+
+    assert main(["start", str(root), "--workspace", str(tmp_path), "--json"]) == 3
+    value, human = read_envelope(capsys)
+    assert value["code"] == "invalid_course"
+    assert secret not in value["message"]
+    assert secret not in human
+
+
 @pytest.mark.parametrize(
     "kind,relative_path,pointer,message",
     [

@@ -13,7 +13,7 @@ from tutr._course.parse import (
     schema_finding,
     yaml_value,
 )
-from tutr.course import CourseError, Finding, QuizQuestion, RubricDefinition
+from tutr.course import CourseError, QuizQuestion, RubricDefinition
 
 
 def rubric_for(doc: Document, path: str, tree: Tree) -> RubricDefinition | None:
@@ -59,12 +59,6 @@ def quiz_for(doc: Document, path: str, tree: Tree) -> tuple[QuizQuestion, ...]:
     key = yaml_value(tree.text(key_path, path, "req-quiz"), key_path, "req-quiz")
     finding = schema_finding(key, "quiz", key_path, "req-quiz")
     if finding is not None:
-        if isinstance(key, list) and finding.pointer is not None:
-            index = finding.pointer.removeprefix("/")
-            if index.isdecimal() and not isinstance(
-                cast(list[Any], key)[int(index)], dict
-            ):
-                finding = Finding(finding.code, path, finding.message, finding.pointer)
         raise CourseError("invalid_course", finding) from None
     if not isinstance(key, list) or len(cast(list[Any], key)) != len(items):
         refuse("req-quiz", key_path, "Quiz key must have one entry per question.")

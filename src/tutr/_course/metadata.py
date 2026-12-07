@@ -6,7 +6,11 @@ from types import MappingProxyType
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
-from langcodes import tag_is_valid
+from langcodes.tag_parser import (
+    LanguageTagError,
+    parse_tag,  # type: ignore[reportUnknownVariableType]
+)
+from language_tags import tags  # type: ignore[reportMissingTypeStubs]
 from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
 
 from tutr._course.identity import refuse
@@ -14,8 +18,47 @@ from tutr._course.parse import Tree
 from tutr.course import CourseError, FeedbackDefinition, Finding, JsonValue, TutorStyle
 
 
+def language_tag_is_valid(value: str) -> bool:
+    if not re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", value):
+        return False
+    try:
+        subtags = cast(list[tuple[str, str]], parse_tag(value))
+    except LanguageTagError:
+        return False
+    seen: set[tuple[str, str]] = set()
+    for kind, subtag in subtags:
+        subtag = subtag.lower()
+        if kind in {"grandfathered", "private"} or (
+            kind == "language" and subtag.startswith("x-")
+        ):
+            continue
+        if kind == "territory":
+            kind = "region"
+        if kind == "extension":
+            subtag = subtag[0]
+        elif kind not in cast(list[str], tags.types(subtag)) and not (  # type: ignore[reportUnknownMemberType]
+            kind == "language"
+            and "qaa" <= subtag <= "qtz"
+            and len(subtag) == 3
+            or kind == "script"
+            and "qaaa" <= subtag <= "qabx"
+            or kind == "region"
+            and (
+                subtag in {"aa", "zz"}
+                or "qm" <= subtag <= "qz"
+                or "xa" <= subtag <= "xz"
+            )
+        ):
+            return False
+        key = (kind, "" if kind == "extlang" else subtag)
+        if key in seen:
+            return False
+        seen.add(key)
+    return True
+
+
 def spdx_identifier(value: str) -> bool:
-    if not re.fullmatch(r"[A-Za-z0-9.-]+", value) or value.lower().startswith(
+    if not re.fullmatch(r"[A-Za-z0-9.-]+\+?", value) or value.lower().startswith(
         "licenseref-"
     ):
         return False
@@ -43,7 +86,7 @@ def validate_license(license_name: str, tree: Tree) -> None:
 
 
 def course_metadata(
-    raw: dict[str, Any],
+    raw: dict[str, Any], *, check_language: bool = True
 ) -> tuple[
     Mapping[str, JsonValue], FeedbackDefinition | None, TutorStyle | None, list[Finding]
 ]:
@@ -51,8 +94,10 @@ def course_metadata(
         key: raw[key] for key in ("language", "author", "homepage") if key in raw
     }
     language = raw.get("language")
-    if isinstance(language, str) and (
-        not re.fullmatch(r"[A-Za-z0-9-]+", language) or not tag_is_valid(language)
+    if (
+        check_language
+        and isinstance(language, str)
+        and not language_tag_is_valid(language)
     ):
         refuse("schema-course", "COURSE.md", "Metadata language must be a BCP 47 tag.")
     warnings: list[Finding] = []
