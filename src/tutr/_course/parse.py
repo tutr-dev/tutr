@@ -11,7 +11,10 @@ from types import MappingProxyType
 from typing import Any, Protocol, cast
 from urllib.parse import unquote, urlsplit
 
-from jsonschema import Draft202012Validator, FormatChecker  # type: ignore[reportMissingTypeStubs]
+from jsonschema import (  # type: ignore[reportMissingTypeStubs]
+    Draft202012Validator,
+    FormatChecker,
+)
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from referencing import Registry, Resource
