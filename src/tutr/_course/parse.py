@@ -67,6 +67,15 @@ def schema_finding(value: object, kind: str, path: str, code: str) -> Finding | 
         and list(problem.absolute_path)[:1] == ["checks"]
         and isinstance(problem.instance, (dict, list))
     )
+    if private_check and problem.validator == "not":
+        for field, check_kind in (("run", "an observation"), ("scope", "a command")):
+            if problem.validator_value == {"required": [field]}:
+                return Finding(
+                    code,
+                    path,
+                    f"The '{field}' field is not allowed for {check_kind} check.",
+                    json_pointer(problem.absolute_path),
+                )
     if (
         kind in {"rubric", "quiz"} or private_check
     ) and problem.validator != "required":
