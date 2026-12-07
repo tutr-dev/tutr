@@ -148,7 +148,20 @@ def test_license_is_an_spdx_identifier_or_course_file(tmp_path, value):
         assert open_course(root).summary["license"] == value
 
 
-@pytest.mark.parametrize("tag", ["en-Latn-US", "x-course", "en_US", "tok", "en-USA"])
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "en-Latn-US",
+        "x-course",
+        "en_US",
+        "tok",
+        "en-USA",
+        "zh-yue-001",
+        "en-US",
+        "es-419",
+        "sr-Latn-RS",
+    ],
+)
 def test_language_is_a_bcp_47_tag(tmp_path, tag):
     root = course_tree(tmp_path, course_extra=f"metadata: {{language: {tag}}}\n")
     if tag in {"en_US", "en-USA"}:

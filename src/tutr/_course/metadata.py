@@ -21,8 +21,15 @@ from tutr.course import CourseError, FeedbackDefinition, Finding, JsonValue, Tut
 def language_tag_is_valid(value: str) -> bool:
     if not re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", value):
         return False
+    # langcodes treats a numeric region immediately after an extlang as another extlang.
+    match = re.fullmatch(r"([a-z]{2,3})-([a-z]{3})(-\d{3}(?:-.*)?)", value.lower())
     try:
-        subtags = cast(list[tuple[str, str]], parse_tag(value))
+        if match is None:
+            subtags = cast(list[tuple[str, str]], parse_tag(value))
+        else:
+            language, extlang, suffix = match.groups()
+            subtags = cast(list[tuple[str, str]], parse_tag(language + suffix))
+            subtags.insert(1, ("extlang", extlang))
     except LanguageTagError:
         return False
     seen: set[tuple[str, str]] = set()
