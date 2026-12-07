@@ -15,8 +15,8 @@ uv --version
 
 Install missing tools from the official [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/) instructions.
 The agent host needs its usual account, model and network access; Tutr supplies none of those.
-The installed SDK currently supports Python 3.12 and local POSIX filesystems on macOS and Linux.
-Windows and network filesystems are not supported installation targets.
+The installed SDK supports Python 3.12 or later and local POSIX filesystems on macOS and Linux.
+Windows and network filesystems are not supported installation targets; see [supported platforms](stability.md#supported-platforms).
 
 ## `tutr` is not found
 
