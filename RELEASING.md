@@ -21,6 +21,7 @@ A repository administrator does these once, before the first release.
    - the launcher default in `plugins/tutr/skills/learn/scripts/tutr`;
    - the `gh:tutr-dev/tutr@v<version>` command in `plugins/tutr/skills/learn/SKILL.md`;
    - the `## <version> - YYYY-MM-DD` heading in `CHANGELOG.md`.
+   - the expected version in the tests, which name it literally so a wrong bump fails them.
 
    `make check` fails while the version, plugin, launcher or skill disagree, or while a page names another release. The release workflow checks the changelog heading.
 2. **Merge it** after review. `make check` must pass on `main`.
@@ -34,7 +35,7 @@ A repository administrator does these once, before the first release.
    ```
 
 5. **Approve the `pypi` deployment** when the workflow asks. It refuses a tag that differs from the package version, or a changelog entry still marked unreleased.
-6. **Watch it finish.** After publishing, it installs `tutr-dev==<version>` back from PyPI on macOS and Linux and runs the plugin skill's first command against the new tag. Then it creates the GitHub release. A version with `a`, `b`, `rc` or `dev` is marked as a prerelease.
+6. **Watch it finish.** After publishing, it installs `tutr-dev==<version>` back from PyPI on macOS and Linux and runs the plugin skill's first command against the new tag. Only once both install-backs pass does it create the GitHub release. A version with `a`, `b`, `rc` or `dev` is marked as a prerelease.
 
 ## When something goes wrong
 

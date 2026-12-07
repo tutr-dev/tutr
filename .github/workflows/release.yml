@@ -252,7 +252,7 @@ jobs:
 
   github-release:
     name: Create the GitHub release
-    needs: [build, publish]
+    needs: [build, publish, pypi-install]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
