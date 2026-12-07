@@ -62,7 +62,9 @@ dev = [
 module-name = "tutr"
 
 [tool.uv]
-required-version = "==0.9.9"
+# `make runtime` pins uv exactly for the checks; a floor here lets Dependabot's
+# newer uv refresh the lockfile.
+required-version = ">=0.9.9"
 
 [tool.pyright]
 include = ["src"]
