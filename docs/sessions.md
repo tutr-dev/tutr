@@ -35,6 +35,9 @@ Opening a session resumes committed history and cancels unfinished evidence admi
 Reuse the opened controller during an active interaction.
 `view()` returns the current revision, interpretation, position, legal actions and truthful progress.
 It reads without advancing the lesson.
+Read `view.course_videos` and `view.lesson_videos` for optional companion videos.
+The latter list is for the current lesson. Learner views include each title, URL
+and any timestamps; tutor views can also include the local transcript path and text.
 Use `view.position` to see the recorded lesson and step, and
 `view.progress.remaining` for unstarted and in-progress lesson IDs in course order.
 Skipped lessons are listed separately and are not counted as passed or remaining.

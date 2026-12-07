@@ -19,7 +19,7 @@ from tutr._engine.outcomes import check_outcomes, judgement_outcomes
 from tutr._engine.steps import pending_checks
 from tutr._engine.streaks import measure_streak
 from tutr._storage.models import StoredView
-from tutr.course import CourseDefinition, LessonDefinition
+from tutr.course import CompanionVideo, CourseDefinition, LessonDefinition
 
 
 def current_lesson(
@@ -68,6 +68,16 @@ def legal(
         if quiz_retry:
             return ("RequestHint", "AnswerQuiz")
     return tuple(result)
+
+
+def videos_for_audience(
+    videos: tuple[CompanionVideo, ...], audience: Audience
+) -> tuple[CompanionVideo, ...]:
+    if audience == "tutor":
+        return videos
+    return tuple(
+        replace(video, transcript=None, transcript_text=None) for video in videos
+    )
 
 
 def render(
@@ -175,6 +185,8 @@ def render(
         judgements=judgement_outcomes(course, record),
         help=help,
         quiz=quiz,
+        course_videos=videos_for_audience(course.videos, audience),
+        lesson_videos=videos_for_audience(lesson.videos, audience) if lesson else (),
     )
 
 

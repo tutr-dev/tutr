@@ -16,6 +16,7 @@ __all__ = [
     "PhaseDefinition",
     "CallDefinition",
     "CheckDefinition",
+    "CompanionVideo",
     "CourseDefinition",
     "CourseError",
     "Finding",
@@ -116,6 +117,18 @@ class QuizQuestion:
 
 
 @dataclass(frozen=True)
+class CompanionVideo:
+    """An optional authored link, with transcript details for the trusted tutor."""
+
+    url: str
+    title: str
+    start: str | None = None
+    end: str | None = None
+    transcript: str | None = field(default=None, repr=False)
+    transcript_text: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
 class LessonDefinition:
     id: str
     title: str
@@ -130,6 +143,7 @@ class LessonDefinition:
     minutes: int | None
     rubric: RubricDefinition | None = field(repr=False)
     quiz: tuple[QuizQuestion, ...] = field(repr=False)
+    videos: tuple[CompanionVideo, ...] = field(default=(), kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -192,6 +206,7 @@ class CourseDefinition:
     context: ContractContext = field(default=HOST_ATTESTED_01, kw_only=True)
     phases: tuple[PhaseDefinition, ...] = field(default=(), kw_only=True)
     tutor_style: TutorStyle | None = field(default=None, kw_only=True, repr=False)
+    videos: tuple[CompanionVideo, ...] = field(default=(), kw_only=True)
 
 
 def open_course(

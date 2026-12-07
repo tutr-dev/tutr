@@ -70,6 +70,31 @@ metadata:
 This guides the tutor's replies throughout the course.
 It does not change the goals or relax assessment rules.
 
+## Add an optional companion video
+
+In the frontmatter of `COURSE.md` or a `LESSON.md`, add Tutr-specific metadata:
+
+```yaml
+metadata:
+  tutr:
+    videos:
+      - url: https://video.example/choose-a-goal
+        title: Choosing a goal
+        start: "00:30"
+        end: "02:15"
+        transcript: tutor/choose-a-goal.txt
+```
+
+Each entry needs a title and an HTTPS URL with a host and no credentials.
+Tutr checks the URL's syntax without contacting the video host.
+Start and end are optional quoted `MM:SS` or `HH:MM:SS` timestamps.
+If given, the end must be later than the start (or later than zero if the start is omitted).
+An optional transcript path is relative to the Markdown file and must resolve to a UTF-8 text file inside the course.
+Only tutor session views receive the transcript path and contents.
+This does not make a file private elsewhere; keep lesson transcripts in the lesson's `tutor/` folder to protect them from public Markdown links.
+Keep lesson Markdown self-contained: the video and transcript should not be required to complete any step.
+This extension does not change the course's `spec: "0.1"` declaration.
+
 ## Add practice and evidence
 
 Build lessons give the learner something to do.

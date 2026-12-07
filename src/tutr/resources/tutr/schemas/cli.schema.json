@@ -109,6 +109,16 @@
         "type": "string"
       }
     },
+    "videos": {
+      "description": "Optional companion videos for the course and current lesson. Transcript details appear only in tutor views.",
+      "type": "object",
+      "required": ["course", "lesson"],
+      "additionalProperties": false,
+      "properties": {
+        "course": {"type": "array", "items": {"$ref": "#/$defs/video"}},
+        "lesson": {"type": "array", "items": {"$ref": "#/$defs/video"}}
+      }
+    },
     "legal_actions": {
       "description": "tutr advance verbs, plus check for tutr check.",
       "type": "array",
@@ -228,6 +238,19 @@
     }
   },
   "$defs": {
+    "video": {
+      "type": "object",
+      "required": ["url", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {"type": "string", "format": "uri"},
+        "title": {"type": "string"},
+        "start": {"type": "string"},
+        "end": {"type": "string"},
+        "transcript": {"type": "string"},
+        "transcript_text": {"type": "string"}
+      }
+    },
     "progress": {
       "type": "object",
       "required": [

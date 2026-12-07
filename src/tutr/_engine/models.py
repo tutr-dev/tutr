@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from tutr.course import ContractContext, Finding
+from tutr.course import CompanionVideo, ContractContext, Finding
 from tutr.upgrade import AcceptUpgrade
 
 Audience = Literal["learner", "tutor"]
@@ -187,3 +187,5 @@ class SessionView:
     judgements: tuple[JudgementOutcome, ...] = ()
     help: HelpResult | None = None
     quiz: QuizFeedback | None = None
+    course_videos: tuple[CompanionVideo, ...] = ()
+    lesson_videos: tuple[CompanionVideo, ...] = ()
