@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "tutr-dev"
-version = "0.1.0"
+version = "1.0.0rc1"
 description = "Turn your coding agent into a one-to-one tutor for Agent Courses"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -37,7 +37,7 @@ trap 'stop_child HUP' HUP
 # An explicit saved stdin prevents the shell from replacing it with /dev/null
 # for the background job. Stdout remains the CLI's original JSON stream.
 exec 3<&0
-uvx --from "${TUTR_FROM:-tutr-dev==0.1.0}" tutr "$@" <&3 3<&- 2>"$diagnostic" &
+uvx --from "${TUTR_FROM:-tutr-dev==1.0.0rc1}" tutr "$@" <&3 3<&- 2>"$diagnostic" &
 child=$!
 exec 3<&-
 wait "$child"

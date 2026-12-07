@@ -68,7 +68,7 @@ def test_launcher_pins_version_and_passes_args(tmp_path):
 def test_launcher_honours_tutr_from(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
-    wheel = str(tmp_path / "dist" / "tutr_dev-0.1.0-py3-none-any.whl")
+    wheel = str(tmp_path / "dist" / "tutr_dev-1.0.0rc1-py3-none-any.whl")
 
     result = launch(
         ["--version"], path=fake_uvx(tmp_path), home=home, env={"TUTR_FROM": wheel}

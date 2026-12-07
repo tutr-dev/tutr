@@ -24,7 +24,7 @@ The plugin uses its own launcher; it does not require a globally installed `tutr
 For the standalone CLI:
 
 ```bash
-uv tool install --python 3.12 'git+https://github.com/tutr-dev/tutr.git'
+uv tool install 'tutr-dev==1.0.0rc1'
 tutr --version
 ```
 
@@ -42,16 +42,15 @@ Do not turn off the host's general permission checks.
 
 ## The plugin cannot find the Tutr package
 
-The launcher defaults to `tutr-dev==0.1.0`, which is not published on PyPI yet.
-Set the Git package source before starting your host:
+The launcher runs `tutr-dev==1.0.0rc1` from PyPI, so uv must be able to reach PyPI or your configured package index.
+Check with `uvx --from tutr-dev==1.0.0rc1 tutr --version`.
+If your network cannot reach PyPI, point the launcher at another source before starting your host:
 
 ```bash
-export TUTR_FROM='git+https://github.com/tutr-dev/tutr.git'
+export TUTR_FROM='git+https://github.com/tutr-dev/tutr.git@v1.0.0rc1'
 ```
 
 Restart Claude Code or Codex from that same terminal so the launcher inherits the setting.
-Follow the [quickstart prerequisites](quickstart.md#before-you-start) for repository access.
-For the example, use the quickstart's explicit Git source while its versioned tag is unpublished.
 
 ## The GitHub course cannot be fetched
 

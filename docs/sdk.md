@@ -9,18 +9,18 @@ For teaching sessions, see the [session SDK guide](sessions.md).
 
 New to the SDK? Start with the [SDK quickstart](sdk-quickstart.md).
 
-## Install from Git
+## Install from PyPI
 
 ```bash
-uv add 'tutr-dev @ git+https://github.com/tutr-dev/tutr.git'
+uv add 'tutr-dev==1.0.0rc1'
 ```
 
 The distribution name is `tutr-dev`; the import and command remain `tutr`.
-This does not assume a PyPI release. Private repositories require configured Git credentials.
+Release candidates are prereleases, so name the version until 1.0.0 is out.
 
 ## Install from a checkout
 
-Python 3.12 is the initial supported interpreter. Contributors use Python 3.12.11, Node 22.20.0 and uv 0.9.9.
+Python 3.12, 3.13 and 3.14 are supported. Contributors use Python 3.12.11, Node 22.20.0 and uv 0.9.9.
 
 Build a local wheel and source distribution:
 
@@ -31,7 +31,7 @@ uv build --python 3.12.11
 Install the local wheel into a Python 3.12 environment, then inspect the shell:
 
 ```bash
-python -m pip install dist/tutr_dev-0.1.0-py3-none-any.whl
+python -m pip install dist/tutr_dev-1.0.0rc1-py3-none-any.whl
 tutr --help
 tutr --version
 python -m tutr --help

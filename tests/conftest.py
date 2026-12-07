@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.0"
+VERSION = "1.0.0rc1"
 # Artefacts are built and installed with the interpreter running the tests, so
 # each Python lane proves its own wheel and sdist installs.
 PYTHON = ".".join(str(part) for part in sys.version_info[:3])

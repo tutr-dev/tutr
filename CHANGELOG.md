@@ -4,11 +4,12 @@ This file records each Tutr release, newest first.
 Each release publishes the `tutr-dev` distribution to PyPI; the import and command remain `tutr`.
 A release is the `v<version>` tag that matches `tutr.__version__`.
 
-## 0.1.0 - Unreleased
+## 1.0.0rc1 - Unreleased
 
-The first published release of Tutr.
+The first release candidate for Tutr 1.0.0, and the first published release.
 It reads Agent Courses 0.1 folders and teaches through durable sessions.
-The Tutr plugin runs it with `uvx --from tutr-dev==0.1.0`, so learners never install Tutr by hand.
+The Tutr plugin runs it with `uvx --from tutr-dev==1.0.0rc1`, so learners never install Tutr by hand.
+The [stability policy](docs/stability.md) says what 1.0.0 will keep compatible; it applies from 1.0.0.
 
 ### Added
 
@@ -20,9 +21,12 @@ The Tutr plugin runs it with `uvx --from tutr-dev==0.1.0`, so learners never ins
 - `tutr course init` scaffolds an editable Agent Courses 0.1 course without a learner workspace.
 - `tutr course validate` checks local courses without installing them, with JSON diagnostics and optional strict warning handling.
 - The Tutr plugin for Claude Code and Codex, with a launcher pinned to this release.
-- Publication to PyPI through trusted publishing, with signed attestations.
+- Publication to PyPI through trusted publishing, with signed attestations, after the wheel and sdist install and run on macOS and Linux at Python 3.12, 3.13 and 3.14.
+- Support for Python 3.12 or later, with runtime dependencies that declare minimum versions only.
+- CLI and storage schemas published at the addresses their `$id` names.
+- A [stability policy](docs/stability.md), a [threat model](docs/threat-model.md) and [host qualification](docs/hosts.md) criteria.
 
 ### Known limits
 
-- Host qualification remains unfinished.
+- No host is qualified yet; [host qualification](docs/hosts.md) lists the evidence each needs.
 - Installation supports local POSIX filesystems on macOS and Linux; network filesystems and Windows are unsupported.

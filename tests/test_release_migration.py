@@ -16,7 +16,7 @@ FIXTURES = ROOT / "tests/fixtures"
 def test_release_distribution_keeps_the_tutr_import_and_command():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert project["name"] == "tutr-dev"
-    assert project["version"] == tutr.__version__ == "0.1.0"
+    assert project["version"] == tutr.__version__ == "1.0.0rc1"
     assert project["scripts"] == {"tutr": "tutr.cli:main"}
 
 

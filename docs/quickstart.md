@@ -14,16 +14,7 @@ The plugin fetches Tutr for you; you do not need a separate Python package insta
 Your host supplies its usual model, account and network access.
 The current SDK supports local POSIX workspaces on macOS and Linux; Windows is not a supported installation target.
 
-The `tutr-dev` package is not on PyPI yet.
-Set the plugin's package source in the terminal where you will start your host:
-
-```bash
-export TUTR_FROM='git+https://github.com/tutr-dev/tutr.git'
-```
-
-Start Claude Code or Codex from that same terminal so its launcher inherits `TUTR_FROM`.
-Restart an already open host from this terminal after setting it.
-Git must be able to read the Tutr repository; private access requires configured credentials.
+The plugin runs `tutr-dev==1.0.0rc1` from PyPI through uv the first time it is needed.
 
 ## Add the plugin
 
@@ -52,11 +43,11 @@ Then open `/plugins` in Codex and install `tutr` from the `tutr-dev` marketplace
 Ask your agent:
 
 ```text
-Start the Tutr course at gh:tutr-dev/tutr#examples/reusable-prompt.
+Start the Tutr example.
 ```
 
-Use this explicit source while the versioned example tag is unpublished.
-Tutr pins the current repository snapshot when the course is first installed.
+The agent installs `gh:tutr-dev/tutr@v1.0.0rc1#examples/reusable-prompt`, the example as it was at this release.
+Tutr pins that snapshot when the course is first installed.
 The agent installs the example and guides you through its first lesson.
 Approve the Tutr launcher command when your host asks.
 Keep the host's permission checks enabled.
@@ -93,10 +84,10 @@ See [how Tutr works](concepts.md) for the boundaries.
 
 ## Use the CLI instead
 
-For authors and integrators, install the CLI from Git with uv:
+For authors and integrators, install the CLI from PyPI with uv:
 
 ```bash
-uv tool install --python 3.12 'git+https://github.com/tutr-dev/tutr.git'
+uv tool install 'tutr-dev==1.0.0rc1'
 tutr --help
 ```
 
