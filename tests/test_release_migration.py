@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -75,3 +76,24 @@ def test_shipped_minimal_example_reads_as_01_with_lesson_starter():
     assert course.summary["spec"] == "0.1"
     assert [lesson.id for lesson in course.lessons] == ["intro", "make", "finish"]
     assert course.lessons[1].starter
+
+
+def test_documented_install_and_course_references_name_this_release():
+    # Every page a learner or embedder follows must name the release being cut:
+    # a `tutr-dev==` pin, or a `gh:tutr-dev/tutr@v` tag. The changelog keeps
+    # older releases, and fixtures belong to Agent Courses.
+    pages = [ROOT / "README.md", *(ROOT / "docs").glob("*.md*")]
+    pages += [p for p in (ROOT / "plugins").rglob("*") if p.is_file()]
+    references = {}
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        for found in re.findall(r"tutr-dev==([0-9][^\s`'\"}]*)", text):
+            references.setdefault(found, []).append(page.relative_to(ROOT))
+        for found in re.findall(r"gh:tutr-dev/tutr@v([^#\s`]+)", text):
+            references.setdefault(found, []).append(page.relative_to(ROOT))
+    assert tutr.__version__ in references
+    assert {
+        version: sorted(map(str, where))
+        for version, where in references.items()
+        if version != tutr.__version__
+    } == {}
