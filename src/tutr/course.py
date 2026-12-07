@@ -43,6 +43,7 @@ class Finding:
     code: str
     path: str
     message: str
+    pointer: str | None = None
 
 
 class CourseError(ValueError):

@@ -3,7 +3,7 @@
 import json
 import posixpath
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import PurePosixPath
@@ -46,13 +46,31 @@ def validate(metadata: dict[str, Any], kind: str, path: str) -> None:
         )
     ):
         refuse("schema-course", path, "Metadata keys must be strings.")
+    finding = schema_finding(metadata, kind, path, "schema-" + kind)
+    if finding is not None:
+        raise CourseError("invalid_course", finding) from None
+
+
+def json_pointer(parts: Iterable[str | int]) -> str:
+    return "".join(
+        "/" + str(part).replace("~", "~0").replace("/", "~1") for part in parts
+    )
+
+
+def schema_finding(value: object, kind: str, path: str, code: str) -> Finding | None:
     validator: Any = Draft202012Validator(SCHEMAS[kind], registry=REGISTRY)
-    if next(validator.iter_errors(metadata), None) is not None:
-        refuse(
-            "schema-" + kind,
-            path,
-            f"Known {kind} fields do not meet the 0.1 schema.",
+    problem = next(validator.iter_errors(value), None)
+    if problem is None:
+        return None
+    if kind in {"rubric", "quiz"} and problem.validator != "required":
+        # The validator's message can quote the rejected value or its children.
+        message = (
+            f"Tutor-only data does not meet the schema's {problem.validator} "
+            f"rule (expected {problem.validator_value!r})."
         )
+    else:
+        message = problem.message
+    return Finding(code, path, message, json_pointer(problem.absolute_path))
 
 
 def extensions(metadata: dict[str, Any], kind: str, path: str) -> list[Finding]:

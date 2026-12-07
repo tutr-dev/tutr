@@ -56,6 +56,12 @@ With `--json`, success includes the catalogue-safe `summary`, the captured conte
 Validation warnings include a `code`, `path` and `message`.
 
 Invalid input exits 2 with the SDK's error code and all diagnostics in `findings`.
+`path` is the path used by the finding, relative to the course.
+Schema findings also include an RFC 6901 `pointer` into the frontmatter or YAML data.
+For example, `/checks/0/timeout` identifies the first check's timeout.
+An empty pointer identifies the document root; a missing required field points to its containing object and is named in the message.
+The message comes from the schema validator unless it could expose a tutor-only value.
+See the [validation code mapping](validation-codes.md) for the equivalent Agent Courses rules.
 `--strict` also exits 2 with `invalid_course` if there are warnings, listing them in both `warnings` and `findings`.
 
 ### Installing a course
@@ -258,7 +264,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete`, `assurance`, `streak` and `badges`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
 | `created` | On `course init` success, the files created relative to the course directory. |
-| `findings` | On validation failure, the diagnostics as `{"code": ..., "path": ..., "message": ...}` objects. |
+| `findings` | On validation failure, diagnostic objects with `code`, `path`, `message`, and an optional schema `pointer`. |
 | `summary`, `identity` | On validation success, the catalogue-safe metadata and captured content identity. |
 | `advice` | One sentence naming the next step and whether it needs the learner's reply. |
 

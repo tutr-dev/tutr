@@ -1,21 +1,20 @@
 """Read fixed tutor-only rubric and quiz resources without exposing answers."""
 
+from dataclasses import replace
 from typing import Any, cast
-
-from jsonschema import Draft202012Validator  # type: ignore[reportMissingTypeStubs]
 
 from tutr._course.identity import refuse
 from tutr._course.parse import (
     MARKDOWN,
-    SCHEMAS,
     Document,
     Tree,
     document,
     list_items,
     relative,
+    schema_finding,
     yaml_value,
 )
-from tutr.course import QuizQuestion, RubricDefinition
+from tutr.course import CourseError, QuizQuestion, RubricDefinition
 
 
 def rubric_for(doc: Document, path: str, tree: Tree) -> RubricDefinition | None:
@@ -23,13 +22,9 @@ def rubric_for(doc: Document, path: str, tree: Tree) -> RubricDefinition | None:
         return None
     rubric_path = relative(path, "tutor/rubric.md")
     rubric = document(tree.text(rubric_path, path, "req-rubric"), rubric_path)
-    validator: Any = Draft202012Validator(SCHEMAS["rubric"])
-    if not validator.is_valid(rubric.metadata):
-        refuse(
-            "req-rubric",
-            rubric_path,
-            "Rubric pass must be K of N with positive integers.",
-        )
+    finding = schema_finding(rubric.metadata, "rubric", rubric_path, "req-rubric")
+    if finding is not None:
+        raise CourseError("invalid_course", finding) from None
     threshold, denominator = (int(p) for p in rubric.metadata["pass"].split(" of "))
     criteria: list[str] = []
     for index, token in enumerate(rubric.tokens):
@@ -63,6 +58,15 @@ def quiz_for(doc: Document, path: str, tree: Tree) -> tuple[QuizQuestion, ...]:
         refuse("req-quiz", path, "Quiz needs a list of questions.")
     key_path = relative(path, "tutor/quiz.yaml")
     key = yaml_value(tree.text(key_path, path, "req-quiz"), key_path, "req-quiz")
+    finding = schema_finding(key, "quiz", key_path, "req-quiz")
+    if finding is not None:
+        if isinstance(key, list) and finding.pointer is not None:
+            index = finding.pointer.removeprefix("/")
+            if index.isdecimal() and not isinstance(
+                cast(list[Any], key)[int(index)], dict
+            ):
+                finding = replace(finding, path=path)
+        raise CourseError("invalid_course", finding) from None
     if not isinstance(key, list) or len(cast(list[Any], key)) != len(items):
         refuse("req-quiz", key_path, "Quiz key must have one entry per question.")
     result: list[QuizQuestion] = []

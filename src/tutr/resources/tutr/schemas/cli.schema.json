@@ -155,6 +155,10 @@
           "path": {
             "type": "string"
           },
+          "pointer": {
+            "type": "string",
+            "pattern": "^(?:/(?:[^~/]|~[01])*)*$(?![\\s\\S])"
+          },
           "message": {
             "type": "string"
           }
