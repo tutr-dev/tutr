@@ -20,6 +20,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--version", action="version", version=__version__)
     arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] == "mcp":
+        from tutr._mcp import run_mcp
+
+        return run_mcp(arguments[1:])
     if arguments and arguments[0] in COMMANDS:
         from tutr._cli.commands import run
 

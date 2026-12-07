@@ -3,7 +3,7 @@
 # Every check uses the same locked tools and Python version. CI also runs the
 # tests at other supported versions with `make test PYTHON=3.13`.
 PYTHON ?= 3.12.11
-RUN = uv run --locked --python $(PYTHON)
+RUN = uv run --locked --python $(PYTHON) --extra mcp
 
 # Tests that start a server read their port from TEST_PORT.
 TEST_PORT ?= 8765
@@ -44,5 +44,5 @@ LOWEST = $(CURDIR)/.venv-lowest
 test-lowest:
 	rm -rf "$(LOWEST)"
 	uv venv --quiet --python $(PYTHON) "$(LOWEST)"
-	uv pip install --quiet --python "$(LOWEST)/bin/python" --resolution lowest-direct --group dev -e .
+	uv pip install --quiet --python "$(LOWEST)/bin/python" --resolution lowest-direct --group dev -e '.[mcp]'
 	"$(LOWEST)/bin/python" -m pytest -q

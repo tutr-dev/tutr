@@ -40,6 +40,42 @@ All commands except `course init` and `course validate` also take:
 `tutr progress` counts streaks in the machine's local timezone by default.
 Use `--timezone America/New_York` to select an IANA timezone explicitly.
 
+### Serving a local MCP session
+
+Install the optional `tutr-dev[mcp]` extra, then configure your MCP client to
+launch `tutr mcp serve --workspace /path/to/workspace --course COURSE`.
+For example, from this checkout:
+
+```bash
+uv run --extra mcp tutr mcp serve --workspace /path/to/workspace --course COURSE
+```
+
+Install the course into that workspace first. The operator can set a project
+destination inside the workspace using `--project-destination`. Tool callers
+cannot supply a destination or select a remote project.
+
+This is a single-course stdio server, not an HTTP service. It does not take
+`--json`: stdout is reserved for MCP messages. Use `tutr_status` to see the
+committed revision and which exposed action tools are legal at that position.
+Read `tutr://session/lesson` for the current authored material. The resource
+omits private rubrics, quiz answers and project contents.
+
+Each action takes the last observed `expected_revision` and an opaque
+`request_key`. Use a fresh key per intended action. To recover a committed
+retry, repeat the same action, arguments, key and original revision. A stale
+new action refuses; read status before choosing what to do next.
+
+When core requires learner consent, the client must support MCP form
+elicitation and show the actual learner the question. Accepting the form
+without setting the confirmation to true, declining or cancelling does not
+advance the session. A client without form elicitation cannot pass learner
+gates. This is host attestation, not proof of learner identity.
+
+The server does not accept private learner answers, run or grade checks,
+or supply a native explain-back write lock or judgement. Courses requiring
+those capabilities cannot finish through this server alone. Use a suitable
+[session SDK host](sessions.md) for those steps.
+
 ### Creating a course
 
 `tutr course init DIR` writes `COURSE.md`, `intro/LESSON.md` and its tutor rubric without using a learner workspace.

@@ -50,6 +50,10 @@ human text always goes to standard error. Short-form start returns the
 learner view. For agent commands, adapt the tutor view rather than showing
 it raw to the learner.
 
+  tutr mcp serve --workspace DIR --course NAME [--project-destination DIR]
+      Serve one installed course over MCP stdio. Install tutr-dev[mcp].
+      Gated actions require a client that supports form elicitation.
+
 A key is a fresh string you pick for each intended action. Reuse it only to
 retry that action. --revision is the revision from the envelope you acted on;
 if the course has moved on since, a fresh key refuses with stale_revision.

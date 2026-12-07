@@ -51,6 +51,11 @@ Changelog = "https://github.com/tutr-dev/tutr/blob/main/CHANGELOG.md"
 [project.scripts]
 tutr = "tutr.cli:main"
 
+[project.optional-dependencies]
+mcp = [
+    "mcp>=2.3.0,<3",
+]
+
 [dependency-groups]
 dev = [
     "pyright==1.1.410",
