@@ -5,8 +5,7 @@
 #   scripts/smoke-release.sh SOURCE VERSION [TAG]
 #
 # SOURCE is anything `uvx --from` and `uv pip install` accept: a wheel, an
-# sdist, or a requirement such as tutr-dev==1.0.0rc1. Index settings come from
-# uv's environment variables, such as UV_INDEX_URL for TestPyPI. With TAG, the
+# sdist, or a requirement such as tutr-dev==1.0.0rc1. With TAG, the
 # plugin skill's first command also installs the example course from that tag.
 set -eu
 

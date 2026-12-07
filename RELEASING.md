@@ -24,7 +24,7 @@ A repository administrator does these once, before the first release.
 
    `make check` fails while the version, plugin, launcher or skill disagree, or while a page names another release. The release workflow checks the changelog heading.
 2. **Merge it** after review. `make check` must pass on `main`.
-3. **Rehearse on TestPyPI.** Run the release workflow by hand on `main`, with `target: testpypi`. It builds, installs both files on macOS and Linux at Python 3.12, 3.13 and 3.14, publishes to TestPyPI, and installs the release back from there.
+3. **Rehearse on TestPyPI.** Run the release workflow by hand on `main`, with `target: testpypi`. It builds, installs both files on macOS and Linux at Python 3.12, 3.13 and 3.14, publishes to TestPyPI, then downloads the wheel back from there, checks it matches the built one, and installs and runs it.
    TestPyPI never accepts the same version twice, so rehearse each version once.
 4. **Tag the merge commit and push the tag:**
 

@@ -175,10 +175,6 @@ jobs:
     timeout-minutes: 15
     env:
       VERSION: ${{ needs.build.outputs.version }}
-      # Tutr comes from TestPyPI; its dependencies come from PyPI.
-      UV_INDEX_URL: https://test.pypi.org/simple/
-      UV_EXTRA_INDEX_URL: https://pypi.org/simple/
-      UV_INDEX_STRATEGY: unsafe-best-match
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -189,8 +185,23 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
 
-      - name: Install tutr-dev from TestPyPI and run it
-        run: scripts/retry.sh scripts/smoke-release.sh "tutr-dev==$VERSION" "$VERSION"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      # Only the tutr-dev wheel comes from TestPyPI, where anyone can upload a
+      # package under a dependency's name; its dependencies come from PyPI.
+      - name: Download the wheel TestPyPI serves
+        run: |
+          scripts/retry.sh python3 -m pip download --no-deps --only-binary=:all: \
+            --index-url https://test.pypi.org/simple/ --dest testpypi/ "tutr-dev==$VERSION"
+
+      - name: Check TestPyPI serves the built wheel
+        run: cmp "testpypi/tutr_dev-$VERSION-py3-none-any.whl" "dist/tutr_dev-$VERSION-py3-none-any.whl"
+
+      - name: Install the TestPyPI wheel and run it
+        run: scripts/smoke-release.sh "testpypi/tutr_dev-$VERSION-py3-none-any.whl" "$VERSION"
 
   publish:
     name: Publish to PyPI
