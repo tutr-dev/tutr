@@ -8,11 +8,12 @@ from pathlib import Path
 import anyio
 import pytest
 from mcp import ClientSession, MCPError, StdioServerParameters, stdio_client, types
+from test_upgrade import make_case, to_check
 
 from tutr.cli import main
 from tutr.course import install_course
 from tutr.host import GateReport, HostServices
-from tutr.session import Session, Start
+from tutr.session import Advance, RunCheck, Session, Start
 from tutr.upgrade import AcceptUpgrade
 
 COURSE = Path(__file__).parent / "fixtures/tutr/quickstart"
@@ -231,6 +232,36 @@ def test_stdio_reopens_a_course_after_an_external_upgrade(tmp_path, pin):
                 request_key="old-choice",
                 choice="own",
             )
+
+    anyio.run(scenario)
+
+
+def test_stdio_upgrade_refresh_preserves_a_pending_check_in_the_new_generation(
+    tmp_path,
+):
+    case = make_case(tmp_path)
+
+    async def scenario():
+        async with client(case.workspace, course="minimal") as session:
+            initial = await session.call_tool("tutr_status")
+            assert initial.structured_content["generation"] == 1
+            case.accept(case.preview())
+            case.do(Advance())
+            to_check(case)
+
+            async def read_during_check():
+                status = await session.call_tool("tutr_status")
+                assert not status.is_error, status.content
+                assert status.structured_content["generation"] == 2
+                assert status.structured_content["position"]["step"] == "check"
+
+            def while_pending(request):
+                assert request.binding.generation == 2
+                anyio.from_thread.run(read_during_check)
+
+            case.host.during_check = while_pending
+            outcome = await anyio.to_thread.run_sync(case.do, RunCheck("work-ok"))
+            assert outcome.checks[0].result == "pass"
 
     anyio.run(scenario)
 

@@ -45,15 +45,18 @@ class LocalSession:
         self.lock = anyio.Lock()
 
     def open(self, snapshot: str | None = None) -> Session:
-        if self._session is None or (
-            snapshot is not None and snapshot != self._snapshot
-        ):
+        session = self._session
+        if session is None:
             session = Session.open(
                 self.workspace, self.course, HostServices(learner_input=self.host)
             )
-            self._snapshot = session.view().snapshot
-            self._session = session
-        return self._session
+        elif snapshot is not None and snapshot != self._snapshot:
+            session.refresh_course()
+        else:
+            return session
+        self._snapshot = session.view().snapshot
+        self._session = session
+        return session
 
     def _apply(self, action: Action, revision: int, key: str, snapshot: str) -> State:
         session = self.open(snapshot)
