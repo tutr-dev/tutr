@@ -62,7 +62,9 @@ class ElicitationHost:
             return GateReport(request.binding, "unverified")
         prompt = PROMPTS.get(request.gate)
         by = (
-            from_thread.run(_confirm, attempt.context, prompt)
+            from_thread.run(
+                _confirm, attempt.context, f"{request.binding.course}: {prompt}"
+            )
             if prompt is not None
             else "unverified"
         )

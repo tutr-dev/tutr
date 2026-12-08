@@ -202,7 +202,11 @@ def test_stdio_isolates_course_revisions_gates_resources_and_replay(tmp_path):
                 )
                 == second
             )
-            assert len(prompts) == 3
+            assert [message.split(":", 1)[0] for message in prompts] == [
+                "quickstart",
+                "reusable-prompt",
+                "quickstart",
+            ]
 
     anyio.run(scenario)
 
@@ -291,11 +295,11 @@ def test_stdio_elicits_consent_for_each_help_kind(tmp_path):
                         "Write down what you asked for."
                     )
             assert prompts == [
-                "Would you like the next hint?",
-                "Would you like the next hint?",
-                "Would you like the next hint?",
-                "Would you like to go over this lesson again?",
-                "Would you like a worked example?",
+                "reusable-prompt: Would you like the next hint?",
+                "reusable-prompt: Would you like the next hint?",
+                "reusable-prompt: Would you like the next hint?",
+                "reusable-prompt: Would you like to go over this lesson again?",
+                "reusable-prompt: Would you like a worked example?",
             ]
 
     anyio.run(scenario)
