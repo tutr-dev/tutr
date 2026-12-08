@@ -70,3 +70,14 @@ Serve `404.html` as the not-found page; do not use an SPA fallback.
 Keep the `_astro/` and `pagefind/` directories in the published output.
 The canonical site URL and sitemap use `https://docs.tutr.dev`.
 For a separately indexed staging site, change `site` in the Astro config before building.
+
+## Published schemas
+
+The build copies each schema Tutr ships, from `src/tutr/resources/tutr/schemas/`, to the path its `$id` names.
+For example, `https://tutr.dev/schemas/cli/0.1/cli.schema.json` is built to `dist/schemas/cli/0.1/cli.schema.json`.
+The build fails if a schema's `$id` is not under `https://tutr.dev/schemas/` or does not end in its file name.
+`public/_headers` serves them as `application/schema+json` that any origin can fetch.
+
+The identifiers name `tutr.dev`, which `tutr-dev/platform` serves, not this site.
+For them to resolve, tutr.dev must redirect `/schemas/*` to `https://docs.tutr.dev/schemas/*` with a 301.
+On Cloudflare, that is one redirect rule. Published schema files never change; a new schema version gets a new path.
