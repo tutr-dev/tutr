@@ -138,6 +138,57 @@ def test_stdio_pins_tools_and_resources_to_one_course(tmp_path):
     anyio.run(scenario)
 
 
+def test_stdio_uses_distinct_cli_defaults_for_copied_projects(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    names = ("copy-one", "copy-two")
+    for name in names:
+        source = tmp_path / name
+        shutil.copytree(COURSE, source)
+        manifest = source / "COURSE.md"
+        manifest.write_text(
+            manifest.read_text()
+            .replace("name: quickstart", f"name: {name}")
+            .replace("- own", "- ./starter")
+        )
+        starter = source / "starter"
+        starter.mkdir()
+        (starter / "agent.py").write_text(name)
+        install_course(source, workspace=workspace)
+
+    async def accept(_context, _params):
+        return types.ElicitResult(action="accept", content={"confirmed": True})
+
+    async def scenario():
+        async with client(workspace, accept, course=None) as session:
+            for course in names:
+                started = await action(session, "start", 0, "start", course=course)
+                chosen = await action(
+                    session,
+                    "choose_project",
+                    started["revision"],
+                    "choose",
+                    course=course,
+                    choice="./starter",
+                )
+                assert (
+                    workspace / f"{course}-project" / "agent.py"
+                ).read_text() == course
+                assert (
+                    await action(
+                        session,
+                        "choose_project",
+                        started["revision"],
+                        "choose",
+                        course=course,
+                        choice="./starter",
+                    )
+                    == chosen
+                )
+
+    anyio.run(scenario)
+
+
 @pytest.mark.parametrize("pin", [None, "quickstart"])
 def test_stdio_reopens_a_course_after_an_external_upgrade(tmp_path, pin):
     workspace = tmp_path / "workspace"

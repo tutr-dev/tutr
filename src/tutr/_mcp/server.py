@@ -238,12 +238,16 @@ def create_server(
         """Select a declared local project. Remote projects are unavailable."""
         if choice != "own" and not choice.startswith("./"):
             raise ToolError("unsupported_capability")
-        return await local.apply(
+        selected, snapshot = await local.select(course)
+        target = destination
+        if target is None and choice != "own":
+            target = f"{selected.course}-project"
+        return await selected.apply(
             ctx,
-            ChooseProject(choice, destination),
+            ChooseProject(choice, target),
             expected_revision,
             request_key,
-            course,
+            snapshot,
         )
 
     async def put_call(

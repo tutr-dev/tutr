@@ -52,9 +52,11 @@ uv run --extra mcp tutr mcp serve --workspace /path/to/workspace
 
 The server discovers workspace installations, including courses installed while
 it is running. To expose just one course, pass `--course COURSE`. The operator
-can set a project destination inside the workspace using `--project-destination`;
-it applies to each served course. Tool callers cannot supply a destination or
-select a remote project.
+can set a project destination inside the workspace using `--project-destination`.
+Without it, copied projects use `COURSE-project`, and own projects use the
+workspace root. An explicit destination applies to each served course; use
+separately pinned servers if different courses need different custom paths.
+Tool callers cannot supply a destination or select a remote project.
 
 This is a stdio server, not an HTTP service. It does not take `--json`: stdout
 is reserved for MCP messages. Call `tutr_list_courses` to discover course slugs
