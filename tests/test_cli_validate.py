@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
+from tutr._course.parse import json_pointer
 from tutr.cli import main
-from tutr.course import open_course
+from tutr.course import CourseError, Finding, open_course
 
 MINIMAL = Path(__file__).resolve().parents[1] / "examples" / "minimal"
 MISSING_OUTCOME = {
@@ -80,6 +81,148 @@ def test_validate_invalid_course(tmp_path, capsys):
         'COURSE.md: unsupported-spec: The exact string spec: "0.1" is required.'
         in human
     )
+
+
+@pytest.mark.parametrize(
+    "path,old,new,code,pointer,message",
+    [
+        (
+            "COURSE.md",
+            "name: minimal\n",
+            "",
+            "schema-course",
+            "",
+            "'name' is a required property",
+        ),
+        (
+            "intro/LESSON.md",
+            "\n---\n",
+            "\nchecks:\n- id: verify-plan\n  run: 'true'\n  timeout: short\n---\n",
+            "schema-lesson",
+            "/checks/0/timeout",
+            "'short' is not of type 'integer'",
+        ),
+    ],
+)
+def test_schema_findings_include_field_location_and_message(
+    tmp_path, capsys, path, old, new, code, pointer, message
+):
+    root = shutil.copytree(MINIMAL, tmp_path / "minimal")
+    document = root / path
+    document.write_text(document.read_text().replace(old, new, 1))
+    with pytest.raises(CourseError) as error:
+        open_course(root)
+    assert error.value.findings == (Finding(code, path, message, pointer),)
+
+    assert main(["course", "validate", str(root), "--json"]) == 2
+    value, human = read_envelope(capsys)
+    assert value["findings"] == [
+        {"code": code, "path": path, "message": message, "pointer": pointer}
+    ]
+    assert (
+        f"{path} (pointer {pointer or 'at document root'}): {code}: {message}" in human
+    )
+
+
+def test_schema_pointer_escapes_property_names():
+    assert json_pointer(["a/b", "~1", 0, ""]) == "/a~1b/~01/0/"
+
+
+@pytest.mark.parametrize(
+    "declaration,message",
+    [
+        (
+            "  kind: observe\n  scope: [plan.md]\n  verify: Inspect the plan.\n",
+            "The 'run' field is not allowed for an observation check.",
+        ),
+        (
+            "  scope: [plan.md]\n",
+            "The 'scope' field is not allowed for a command check.",
+        ),
+    ],
+)
+def test_malformed_check_does_not_expose_its_command(
+    tmp_path, capsys, declaration, message
+):
+    root = shutil.copytree(MINIMAL, tmp_path / "minimal")
+    lesson = root / "intro/LESSON.md"
+    secret = "private authored command"
+    lesson.write_text(
+        lesson.read_text().replace(
+            "\n---\n",
+            f"\nchecks:\n- id: verify-plan\n{declaration}  run: {secret}\n---\n",
+            1,
+        )
+    )
+    assert main(["course", "validate", str(root), "--json"]) == 2
+    value, human = read_envelope(capsys)
+    assert value["findings"] == [
+        {
+            "code": "schema-lesson",
+            "path": "intro/LESSON.md",
+            "pointer": "/checks/0",
+            "message": message,
+        }
+    ]
+    assert secret not in human
+
+    assert main(["start", str(root), "--workspace", str(tmp_path), "--json"]) == 3
+    value, human = read_envelope(capsys)
+    assert value["code"] == "invalid_course"
+    assert secret not in value["message"]
+    assert secret not in human
+
+
+@pytest.mark.parametrize(
+    "kind,relative_path,pointer,message",
+    [
+        (
+            "rubric",
+            "finish/tutor/rubric.md",
+            "/pass",
+            "Tutor-only data does not meet the schema's pattern rule",
+        ),
+        (
+            "quiz",
+            "intro/tutor/quiz.yaml",
+            "/0/why",
+            "Tutor-only data does not meet the schema's type rule (expected 'string').",
+        ),
+    ],
+)
+def test_private_schema_findings_do_not_echo_rejected_values(
+    tmp_path, capsys, kind, relative_path, pointer, message
+):
+    root = shutil.copytree(MINIMAL, tmp_path / "minimal")
+    secret = "private authored rationale"
+    document = root / relative_path
+    if kind == "rubric":
+        old = document.read_text()
+        document.write_text(old.replace("pass: 1 of 1", f"pass: {secret}"))
+    else:
+        lesson = root / "intro/LESSON.md"
+        lesson.write_text(
+            lesson.read_text() + "\n## Quiz\n\n1. Which?\n   - One\n   - Two\n"
+        )
+        document.parent.mkdir()
+        document.write_text(f"- answer: 0\n  why: [{secret}]\n")
+
+    with pytest.raises(CourseError) as error:
+        open_course(root)
+    assert secret not in str(error.value)
+    assert secret not in repr(error.value.findings)
+    assert main(["course", "validate", str(root), "--json"]) == 2
+    value, human = read_envelope(capsys)
+    [finding] = value["findings"]
+    assert (finding["code"], finding["path"], finding["pointer"]) == (
+        "req-" + kind,
+        relative_path,
+        pointer,
+    )
+    assert finding["message"].startswith(message)
+    assert message in human
+    assert secret not in human
+    assert secret not in json.dumps(value)
 
 
 @pytest.mark.parametrize("strict", [False, True])

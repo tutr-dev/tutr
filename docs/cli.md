@@ -56,6 +56,12 @@ With `--json`, success includes the catalogue-safe `summary`, the captured conte
 Validation warnings include a `code`, `path` and `message`.
 
 Invalid input exits 2 with the SDK's error code and all diagnostics in `findings`.
+`path` is the path used by the finding, relative to the course.
+Schema findings also include an RFC 6901 `pointer` into the frontmatter or YAML data.
+For example, `/checks/0/timeout` identifies the first check's timeout.
+An empty pointer identifies the document root; a missing required field points to its containing object and is named in the message.
+The message comes from the schema validator unless it could expose a tutor-only value.
+See the [validation code mapping](validation-codes.md) for the equivalent Agent Courses rules.
 `--strict` also exits 2 with `invalid_course` if there are warnings, listing them in both `warnings` and `findings`.
 
 ### Installing a course

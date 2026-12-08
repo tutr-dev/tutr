@@ -121,12 +121,17 @@ def notice_json(item: Notice | Finding) -> dict[str, str]:
     value = {"code": item.code, "message": item.message}
     if isinstance(item, Finding):
         value["path"] = item.path
+        if item.pointer is not None:
+            value["pointer"] = item.pointer
     return value
 
 
 def notice_text(item: Notice | Finding) -> str:
     if isinstance(item, Finding):
-        return f"{item.path}: {item.code}: {item.message}"
+        location = item.path
+        if item.pointer is not None:
+            location += f" (pointer {item.pointer or 'at document root'})"
+        return f"{location}: {item.code}: {item.message}"
     return item.message
 
 
