@@ -8,7 +8,7 @@ Your application supplies the agent, learner interface and host services; Tutr i
 
 ## Install the package
 
-Use Python 3.12 in your application's environment:
+Use Python 3.12 or later in your application's environment; 3.12, 3.13 and 3.14 are tested:
 
 ```bash
 uv add 'tutr-dev @ git+https://github.com/tutr-dev/tutr.git'
@@ -18,6 +18,7 @@ The distribution is `tutr-dev`; import `tutr`.
 This installs from Git rather than assuming a PyPI release exists.
 The repository must be readable through your configured Git credentials if it is private.
 Installed Tutr does not require Node or an agent framework dependency.
+Its runtime dependencies declare lower bounds only, so they resolve beside your application's own pins.
 The current installation/storage implementation targets local POSIX filesystems on macOS and Linux, not Windows or network filesystems.
 
 ## Inspect a local course

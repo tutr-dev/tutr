@@ -131,7 +131,14 @@ def test_homepage_uses_the_schema_uri_format(tmp_path, homepage):
 
 @pytest.mark.parametrize(
     "value",
-    ["Apache-2.0", "GPL-2.0+", "LGPL-2.1+", "LICENSE.txt", "Not-A-Known-License"],
+    [
+        "Apache-2.0",
+        "FSL-1.1-MIT",
+        "GPL-2.0+",
+        "LGPL-2.1+",
+        "LICENSE.txt",
+        "Not-A-Known-License",
+    ],
 )
 def test_license_is_an_spdx_identifier_or_course_file(tmp_path, value):
     root = course_tree(tmp_path, course_extra=f"license: {value}\n")

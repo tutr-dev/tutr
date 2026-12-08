@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -133,7 +134,7 @@ def test_installed_types(consumers):
             "--no-project",
             "--isolated",
             "--python",
-            "3.12.11",
+            ".".join(str(part) for part in sys.version_info[:3]),
             "--with",
             "pyright==1.1.410",
             "python",

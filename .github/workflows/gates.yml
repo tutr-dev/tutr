@@ -1,4 +1,8 @@
 # The checks every pull request must pass before it can be merged.
+#
+# `make check` is the contributor gate at the pinned runtime. The compatibility
+# lanes run the same tests at the other supported Python versions, and with the
+# oldest dependency releases pyproject.toml allows.
 
 name: gates
 
@@ -38,3 +42,28 @@ jobs:
         env:
           PYTEST_ADDOPTS: '-vv --durations=20'
         run: make check
+
+  compatibility:
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.target == 'test-lowest' && ', lowest dependencies' || '' }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, python: '3.13', target: test }
+          - { os: ubuntu-24.04, python: '3.14', target: test }
+          - { os: ubuntu-24.04, python: '3.12', target: test-lowest }
+          - { os: macos-15, python: '3.12', target: test }
+          - { os: macos-15, python: '3.14', target: test }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.9'
+
+      - name: Run the tests
+        env:
+          PYTEST_ADDOPTS: '--durations=20'
+        run: make ${{ matrix.target }} PYTHON=${{ matrix.python }}

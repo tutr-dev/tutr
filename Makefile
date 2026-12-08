@@ -1,7 +1,9 @@
 # The checks every pull request must pass. Agents, CI and people all run: make check
 #
-# Every check uses the same locked tools and Python version.
-RUN = uv run --locked --python 3.12.11
+# Every check uses the same locked tools and Python version. CI also runs the
+# tests at other supported versions with `make test PYTHON=3.13`.
+PYTHON ?= 3.12.11
+RUN = uv run --locked --python $(PYTHON)
 
 # Tests that start a server read their port from TEST_PORT.
 TEST_PORT ?= 8765
@@ -11,7 +13,7 @@ export TEST_PORT
 export PYRIGHT_PYTHON_GLOBAL_NODE = on
 export PYRIGHT_PYTHON_NODEJS_WHEEL = off
 
-.PHONY: check runtime lock lint types plugin test
+.PHONY: check runtime lock lint types plugin test test-lowest
 
 check: runtime lock lint types plugin test
 
@@ -35,3 +37,12 @@ plugin:
 # These tests build both artefacts and check clean, outside-checkout consumers.
 test:
 	$(RUN) pytest -q
+
+# The tests again with the oldest dependency releases pyproject.toml allows, in
+# a throwaway environment, so the declared lower bounds stay true.
+LOWEST = $(CURDIR)/.venv-lowest
+test-lowest:
+	rm -rf "$(LOWEST)"
+	uv venv --quiet --python $(PYTHON) "$(LOWEST)"
+	uv pip install --quiet --python "$(LOWEST)/bin/python" --resolution lowest-direct --group dev -e .
+	"$(LOWEST)/bin/python" -m pytest -q
