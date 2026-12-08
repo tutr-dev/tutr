@@ -1,4 +1,5 @@
 import json
+import shutil
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,7 +11,9 @@ from mcp import ClientSession, MCPError, StdioServerParameters, stdio_client, ty
 
 from tutr.cli import main
 from tutr.course import install_course
+from tutr.host import GateReport, HostServices
 from tutr.session import Session, Start
+from tutr.upgrade import AcceptUpgrade
 
 COURSE = Path(__file__).parent / "fixtures/tutr/quickstart"
 REUSABLE_PROMPT = Path(__file__).parents[1] / "examples/reusable-prompt"
@@ -131,6 +134,52 @@ def test_stdio_pins_tools_and_resources_to_one_course(tmp_path):
             )
             with pytest.raises(MCPError, match="unknown_course"):
                 await session.read_resource("tutr://courses/reusable-prompt/lesson")
+
+    anyio.run(scenario)
+
+
+@pytest.mark.parametrize("pin", [None, "quickstart"])
+def test_stdio_reopens_a_course_after_an_external_upgrade(tmp_path, pin):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    install_course(COURSE, workspace=workspace)
+    target = tmp_path / "target" / "quickstart"
+    shutil.copytree(COURSE, target)
+    lesson = target / "learn/intro/LESSON.md"
+    lesson.write_text(
+        lesson.read_text().replace("You can say what an agent tool is.", "A new goal.")
+    )
+
+    class Learner:
+        def confirm_gate(self, request):
+            return GateReport(request.binding, "learner")
+
+    async def scenario():
+        async with client(workspace, course=pin) as session:
+            started = await action(session, "start", 0, "start")
+            sdk = Session.open(
+                workspace, "quickstart", HostServices(learner_input=Learner())
+            )
+            revision = started["revision"]
+            upgrade = sdk.preview_upgrade(target, expected_revision=revision)
+            sdk.apply(
+                AcceptUpgrade(upgrade.base, upgrade.target),
+                expected_revision=revision,
+                request_key="external-upgrade",
+            )
+            reloaded = await session.call_tool("tutr_status")
+            assert not reloaded.is_error, reloaded.content
+            assert reloaded.structured_content["generation"] == 2
+            assert reloaded.structured_content["snapshot"] != started["snapshot"]
+            assert reloaded.structured_content["revision"] > revision
+            await assert_tool_error(
+                session,
+                "choose_project",
+                "stale_revision",
+                expected_revision=revision,
+                request_key="old-choice",
+                choice="own",
+            )
 
     anyio.run(scenario)
 

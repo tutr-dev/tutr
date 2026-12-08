@@ -11,7 +11,7 @@ from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from pydantic import StrictInt
 
 from tutr import __version__
-from tutr._course.install import installed_pins, workspace_root
+from tutr._course.install import InstalledPin, installed_pins, workspace_root
 from tutr._engine.starters import prepare_lesson_entry
 from tutr._mcp.host import ElicitationHost, GateAttempt
 from tutr._mcp.projection import TOOL_NAMES, State, lesson_content, state
@@ -41,17 +41,22 @@ class LocalSession:
         self.course = course
         self.host = ElicitationHost()
         self._session: Session | None = None
+        self._snapshot: str | None = None
         self.lock = anyio.Lock()
 
-    def open(self) -> Session:
-        if self._session is None:
-            self._session = Session.open(
+    def open(self, snapshot: str | None = None) -> Session:
+        if self._session is None or (
+            snapshot is not None and snapshot != self._snapshot
+        ):
+            session = Session.open(
                 self.workspace, self.course, HostServices(learner_input=self.host)
             )
+            self._snapshot = session.view().snapshot
+            self._session = session
         return self._session
 
-    def _apply(self, action: Action, revision: int, key: str) -> State:
-        session = self.open()
+    def _apply(self, action: Action, revision: int, key: str, snapshot: str) -> State:
+        session = self.open(snapshot)
         view = session.apply(action, expected_revision=revision, request_key=key)
         if (
             isinstance(action, Advance)
@@ -65,14 +70,14 @@ class LocalSession:
         return state(self.course, view)
 
     async def apply(
-        self, ctx: Context, action: Action, revision: int, key: str
+        self, ctx: Context, action: Action, revision: int, key: str, snapshot: str
     ) -> State:
         async with self.lock:
             attempt = GateAttempt(ctx)
             token = self.host.attempt.set(attempt)
             try:
                 return await anyio.to_thread.run_sync(
-                    self._apply, action, revision, key
+                    self._apply, action, revision, key, snapshot
                 )
             except CourseError as error:
                 code = (
@@ -82,18 +87,18 @@ class LocalSession:
             finally:
                 self.host.attempt.reset(token)
 
-    async def status(self) -> State:
+    async def status(self, snapshot: str) -> State:
         async with self.lock:
             try:
-                return await anyio.to_thread.run_sync(self._status)
+                return await anyio.to_thread.run_sync(self._status, snapshot)
             except CourseError as error:
                 raise ToolError(error.code) from None
 
-    def _status(self) -> State:
-        return state(self.course, self.open().view())
+    def _status(self, snapshot: str) -> State:
+        return state(self.course, self.open(snapshot).view())
 
-    def _lesson(self) -> str:
-        session = self.open()
+    def _lesson(self, snapshot: str) -> str:
+        session = self.open(snapshot)
         view = session.view()
         if view.position is not None and view.position.step != "explain-back":
             view = session.view(audience="tutor")
@@ -102,10 +107,10 @@ class LocalSession:
             raise ResourceError("content_too_large")
         return content
 
-    async def lesson(self) -> str:
+    async def lesson(self, snapshot: str) -> str:
         async with self.lock:
             try:
-                return await anyio.to_thread.run_sync(self._lesson)
+                return await anyio.to_thread.run_sync(self._lesson, snapshot)
             except CourseError as error:
                 raise ResourceError(error.code) from None
 
@@ -130,52 +135,61 @@ class WorkspaceSessions:
             pinned.open()
             self.sessions[pin] = pinned
 
-    def _courses(self) -> list[CourseEntry]:
-        return [
-            {
-                "course": item["name"],
-                "version": item["version"],
-                "lesson_uri": RESOURCE.format(course=item["name"]),
-            }
+    def _pins(self) -> tuple[InstalledPin, ...]:
+        return tuple(
+            item
             for item in installed_pins(self.workspace)
             if self.pin is None or item["name"] == self.pin
-        ]
+        )
 
-    async def list_courses(self) -> CourseList:
+    async def _catalogue(self) -> tuple[InstalledPin, ...]:
         try:
-            return {"courses": await anyio.to_thread.run_sync(self._courses)}
+            return await anyio.to_thread.run_sync(self._pins)
         except CourseError as error:
             raise ToolError(error.code) from None
 
-    async def select(self, course: str | None) -> LocalSession:
-        catalogue = await self.list_courses()
-        names = {entry["course"] for entry in catalogue["courses"]}
+    async def list_courses(self) -> CourseList:
+        return {
+            "courses": [
+                {
+                    "course": item["name"],
+                    "version": item["version"],
+                    "lesson_uri": RESOURCE.format(course=item["name"]),
+                }
+                for item in await self._catalogue()
+            ]
+        }
+
+    async def select(self, course: str | None) -> tuple[LocalSession, str]:
+        snapshots = {item["name"]: item["identity"] for item in await self._catalogue()}
         if course is None:
-            if not names:
+            if not snapshots:
                 raise ToolError("no_courses")
-            if len(names) != 1:
+            if len(snapshots) != 1:
                 raise ToolError("course_required")
-            (course,) = names
-        elif course not in names:
+            (course,) = snapshots
+        elif course not in snapshots:
             raise ToolError("unknown_course")
         if course not in self.sessions:
             self.sessions[course] = LocalSession(self.workspace, course)
-        return self.sessions[course]
+        return self.sessions[course], snapshots[course]
 
     async def apply(
         self, ctx: Context, action: Action, revision: int, key: str, course: str | None
     ) -> State:
-        return await (await self.select(course)).apply(ctx, action, revision, key)
+        local, snapshot = await self.select(course)
+        return await local.apply(ctx, action, revision, key, snapshot)
 
     async def status(self, course: str | None = None) -> State:
-        return await (await self.select(course)).status()
+        local, snapshot = await self.select(course)
+        return await local.status(snapshot)
 
     async def lesson(self, course: str) -> str:
         try:
-            local = await self.select(course)
+            local, snapshot = await self.select(course)
         except ToolError as error:
             raise ResourceError(str(error)) from None
-        return await local.lesson()
+        return await local.lesson(snapshot)
 
 
 def _register_step(
