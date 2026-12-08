@@ -85,6 +85,8 @@ Wait for a real learner reply before confirming readiness.
 Permission approval, silence and tutor decisions cannot stand in for that reply.
 A binding prevents stale or inconsistent operation reuse; it does not authenticate a human.
 The optional protected profile requires stronger authority that this implementation does not provide.
+See the [threat model](threat-model.md) for guarantees and limits, and the
+[host qualification guide](host-qualification.md) for provider tests and actual-host evidence.
 Earlier course formats are refused by the reader and installation APIs.
 Their development records are not reinterpreted as 0.1 sessions.
 
