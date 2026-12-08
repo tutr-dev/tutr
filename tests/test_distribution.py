@@ -1,12 +1,13 @@
 """Wheel and source installs provide the same usable, typed local course reader."""
 
 import json
-import re
 import shutil
 import sys
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 
 def check_package(consumer):
@@ -20,12 +21,11 @@ def check_package(consumer):
     help_result = consumer.run(consumer.console, "--help")
     assert help_result.returncode == 0
     assert installed["help"].strip() in help_result.stdout
+    requirements = [Requirement(requirement) for requirement in installed["requires"]]
     declared = {
-        re.split(r"[<>=!~;\[ ]", requirement)[0]
-        .lower()
-        .replace("_", "-")
-        .replace(".", "-")
-        for requirement in installed["requires"]
+        canonicalize_name(requirement.name)
+        for requirement in requirements
+        if requirement.marker is None
     }
     assert declared == {
         "ruamel-yaml",
@@ -39,7 +39,10 @@ def check_package(consumer):
         "packaging",
         "rfc3986-validator",
     }
-    assert installed["extras"] == []
+    assert installed["extras"] == ["mcp"]
+    assert [
+        requirement for requirement in requirements if requirement.marker is not None
+    ] == [Requirement('mcp>=2.3.0,<3; extra == "mcp"')]
     distributions = {
         name.lower().replace("_", "-").replace(".", "-")
         for name in installed["distributions"]
@@ -59,10 +62,10 @@ def check_package(consumer):
     } <= distributions
     assert "tutr" not in distributions
     assert not distributions.intersection(
-        {"fastapi", "pydantic-ai", "openai", "anthropic", "typer"}
+        {"fastapi", "pydantic-ai", "openai", "anthropic", "typer", "mcp"}
     )
     assert not set(installed["nonstdlib_imports"]).intersection(
-        {"fastapi", "pydantic_ai", "openai", "anthropic"}
+        {"fastapi", "pydantic_ai", "openai", "anthropic", "mcp"}
     )
     assert installed["public"] == ["cli", "course", "host", "session", "upgrade"]
     assert (

@@ -300,7 +300,7 @@ class Session:
         stored = self._store.read()
         result = self._retry_upgrade(action, revision, key, stored)
         if result is not None:
-            self._refresh_upgrade_course()
+            self.refresh_course()
             # Historical upgrade outcomes have no active assessment. Render them
             # without asserting or releasing controls for later current work.
             return render(result.course or self._installed.course, result, "learner")
@@ -336,7 +336,7 @@ class Session:
             expected_revision=revision,
             request_key=key,
         )
-        self._refresh_upgrade_course()
+        self.refresh_course()
         return self._render(result, "learner")
 
     def _retry_upgrade(
@@ -354,7 +354,8 @@ class Session:
         if not same_request(record_base(stored.record, stored.revision), base):
             refuse("stale_revision", "The complete preview base is no longer current.")
 
-    def _refresh_upgrade_course(self) -> None:
+    def refresh_course(self) -> None:
+        """Reload the installed definition without restarting this session."""
         installed = open_installed_course(
             self._store.name, workspace=self._installed.workspace
         )

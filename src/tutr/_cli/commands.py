@@ -26,13 +26,13 @@ from tutr._course.install import install_for_local_start, installed_pins
 from tutr._course.reader import is_remote_source
 from tutr._course.scaffold import ScaffoldInputError, scaffold_course
 from tutr._engine.checks import valid_observed_detail
+from tutr._engine.starters import prepare_lesson_entry
 from tutr.course import (
     HOST_ATTESTED_01,
     CourseError,
     Finding,
     open_course,
     open_installed_course,
-    prepare_lesson,
 )
 from tutr.session import (
     Action,
@@ -757,29 +757,10 @@ def enter_lesson(
     place mean a retry; if only some are, none are copied and the learner's stay.
     Returns a sentence naming what was copied, and any warning.
     """
-    if view.position is None or view.position.step != "goal":
-        return "", ()
-    installed = open_installed_course(course, workspace=workspace)
-    lesson = next(
-        (i for i in installed.course.lessons if i.id == view.position.lesson), None
-    )
-    if lesson is None or not lesson.starter:
-        return "", ()
-    project = CliHost.project(installed)
-    if project is None or all((project.root / n).exists() for n in lesson.starter):
-        return "", ()
-    try:
-        copied = prepare_lesson(installed, project, lesson.id)
-    except CourseError as error:
-        # The lesson has started either way, so a failed copy only warns.
-        kept = (
-            "Some starter files are already in the project, so none were copied "
-            "and nothing was overwritten."
-            if error.code == "copy_conflict"
-            else f"No starter files were copied: {error.findings[0].message}"
-        )
-        return "", (Notice("starter_not_copied", kept),)
-    return f" Copied {', '.join(copied)} into the project.", ()
+    copied, warning = prepare_lesson_entry(course, workspace, view)
+    if warning is not None:
+        return "", (Notice("starter_not_copied", warning),)
+    return (f" Copied {', '.join(copied)} into the project." if copied else ""), ()
 
 
 def show(
