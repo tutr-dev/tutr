@@ -12,9 +12,11 @@ from tutr.course import CourseError
 def run_mcp(arguments: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="tutr mcp")
     commands = parser.add_subparsers(required=True)
-    serve = commands.add_parser("serve", help="Serve one installed course over stdio.")
+    serve = commands.add_parser(
+        "serve", help="Serve installed workspace courses over stdio."
+    )
     serve.add_argument("--workspace", type=Path, required=True)
-    serve.add_argument("--course", required=True)
+    serve.add_argument("--course", help="Pin the server to one installed course.")
     serve.add_argument(
         "--project-destination", help="Project path inside the workspace."
     )
@@ -29,7 +31,9 @@ def run_mcp(arguments: Sequence[str]) -> int:
             options.workspace, options.course, destination=options.project_destination
         )
     except CourseError as error:
-        print(f"Cannot open the installed course: {error.code}", file=sys.stderr)
+        print(
+            f"Cannot open the workspace or pinned course: {error.code}", file=sys.stderr
+        )
         return 2
     server.run(transport="stdio")
     return 0

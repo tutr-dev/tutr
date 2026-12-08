@@ -6,14 +6,15 @@ from pathlib import Path
 
 import anyio
 import pytest
-from mcp import ClientSession, StdioServerParameters, stdio_client, types
+from mcp import ClientSession, MCPError, StdioServerParameters, stdio_client, types
 
 from tutr.cli import main
 from tutr.course import install_course
+from tutr.session import Session, Start
 
 COURSE = Path(__file__).parent / "fixtures/tutr/quickstart"
 REUSABLE_PROMPT = Path(__file__).parents[1] / "examples/reusable-prompt"
-RESOURCE = "tutr://session/lesson"
+RESOURCE = "tutr://courses/{course}/lesson"
 
 
 def test_mcp_explains_optional_dependency(monkeypatch, capsys):
@@ -36,8 +37,7 @@ async def client(
             "serve",
             "--workspace",
             str(workspace),
-            "--course",
-            course,
+            *(["--course", course] if course is not None else []),
         ],
     )
     with anyio.fail_after(15):
@@ -59,13 +59,152 @@ async def action(session, name, revision, key, **arguments):
     return result.structured_content
 
 
-async def goal(session):
-    started = await action(session, "start", 0, "start")
+async def goal(session, **routing):
+    started = await action(session, "start", 0, "start", **routing)
     assert started["legal_actions"] == ["tutr_choose_project"]
     chosen = await action(
-        session, "choose_project", started["revision"], "choose-project", choice="own"
+        session,
+        "choose_project",
+        started["revision"],
+        "choose-project",
+        choice="own",
+        **routing,
     )
-    return await action(session, "advance", chosen["revision"], "enter-goal")
+    return await action(session, "advance", chosen["revision"], "enter-goal", **routing)
+
+
+async def assert_tool_error(session, tool, code, **arguments):
+    result = await session.call_tool("tutr_" + tool, arguments)
+    assert result.is_error and code in str(result.content), result.content
+
+
+def test_stdio_discovers_courses_installed_and_started_after_launch(tmp_path):
+    async def scenario():
+        async with client(tmp_path, course=None) as session:
+            assert (
+                await session.call_tool("tutr_list_courses")
+            ).structured_content == {"courses": []}
+            await assert_tool_error(session, "status", "no_courses")
+            install_course(COURSE, workspace=tmp_path)
+            status = await session.call_tool("tutr_status")
+            assert status.structured_content["revision"] == 0
+            Session.open(tmp_path, "quickstart").apply(
+                Start(), expected_revision=0, request_key="external-start"
+            )
+            status = await session.call_tool("tutr_status")
+            assert status.structured_content["revision"] > 0
+            install_course(REUSABLE_PROMPT, workspace=tmp_path)
+            discovered = (
+                await session.call_tool("tutr_list_courses")
+            ).structured_content
+            assert {
+                item["course"]: item["lesson_uri"] for item in discovered["courses"]
+            } == {
+                "quickstart": "tutr://courses/quickstart/lesson",
+                "reusable-prompt": "tutr://courses/reusable-prompt/lesson",
+            }
+            await assert_tool_error(session, "status", "course_required")
+            await assert_tool_error(
+                session, "status", "unknown_course", course="../quickstart"
+            )
+            fresh = await action(session, "start", 0, "start", course="reusable-prompt")
+            assert fresh["course"] == "reusable-prompt"
+
+    anyio.run(scenario)
+
+
+def test_stdio_pins_tools_and_resources_to_one_course(tmp_path):
+    install_course(COURSE, workspace=tmp_path)
+    install_course(REUSABLE_PROMPT, workspace=tmp_path)
+
+    async def scenario():
+        async with client(tmp_path) as session:
+            discovered = (
+                await session.call_tool("tutr_list_courses")
+            ).structured_content
+            assert [item["course"] for item in discovered["courses"]] == ["quickstart"]
+            assert (await action(session, "start", 0, "start"))[
+                "course"
+            ] == "quickstart"
+            await assert_tool_error(
+                session, "status", "unknown_course", course="reusable-prompt"
+            )
+            with pytest.raises(MCPError, match="unknown_course"):
+                await session.read_resource("tutr://courses/reusable-prompt/lesson")
+
+    anyio.run(scenario)
+
+
+def test_stdio_isolates_course_revisions_gates_resources_and_replay(tmp_path):
+    install_course(COURSE, workspace=tmp_path)
+    install_course(REUSABLE_PROMPT, workspace=tmp_path)
+    gate_entered = anyio.Event()
+    finish_gate = anyio.Event()
+    prompts = []
+
+    async def accept(_context, params):
+        prompts.append(params.message)
+        if len(prompts) == 3:
+            gate_entered.set()
+            await finish_gate.wait()
+        return types.ElicitResult(action="accept", content={"confirmed": True})
+
+    async def scenario():
+        quick = {"course": "quickstart"}
+        prompt = {"course": "reusable-prompt"}
+        async with client(tmp_path, accept, course=None) as session:
+            first = await goal(session, **quick)
+            second = await goal(session, **prompt)
+            for routing, current in ((quick, first), (prompt, second)):
+                resource = (
+                    await session.read_resource(RESOURCE.format(**routing))
+                ).contents[0]
+                assert current["course"] == routing["course"]
+                assert isinstance(resource, types.TextResourceContents)
+                assert json.loads(resource.text)["Goal"].startswith(
+                    "You can say" if routing == quick else "You have chosen"
+                )
+            moved = {}
+
+            async def leave_quick_goal():
+                moved.update(
+                    await action(
+                        session, "advance", first["revision"], "leave-goal", **quick
+                    )
+                )
+
+            async with anyio.create_task_group() as group:
+                group.start_soon(leave_quick_goal)
+                await gate_entered.wait()
+                with anyio.fail_after(5):
+                    await action(session, "start", 0, "start", **prompt)
+                    other = await session.call_tool("tutr_status", prompt)
+                    assert other.structured_content == second
+                finish_gate.set()
+            await assert_tool_error(
+                session,
+                "skip",
+                "stale_revision",
+                expected_revision=first["revision"],
+                request_key="stale",
+                **quick,
+            )
+        async with client(tmp_path, accept, course=None) as session:
+            assert (
+                await action(
+                    session, "advance", first["revision"], "leave-goal", **quick
+                )
+                == moved
+            )
+            assert (
+                await action(
+                    session, "advance", second["revision"] - 1, "enter-goal", **prompt
+                )
+                == second
+            )
+            assert len(prompts) == 3
+
+    anyio.run(scenario)
 
 
 def test_stdio_discovers_teaches_and_replays_without_duplicate_consent(tmp_path):
@@ -87,11 +226,14 @@ def test_stdio_discovers_teaches_and_replays_without_duplicate_consent(tmp_path)
                 not {"tutr_explain_back", "tutr_answer_call", "tutr_run_check"} & names
             )
             assert {
-                str(item.uri) for item in (await session.list_resources()).resources
-            } == {str(RESOURCE)}
+                item.uri_template
+                for item in (await session.list_resource_templates()).resource_templates
+            } == {RESOURCE}
             current = await goal(session)
             assert current["position"] == {"lesson": "intro", "step": "goal"}
-            resource = (await session.read_resource(RESOURCE)).contents[0]
+            resource = (
+                await session.read_resource(RESOURCE.format(course="quickstart"))
+            ).contents[0]
             assert isinstance(resource, types.TextResourceContents)
             assert (
                 json.loads(resource.text)["Goal"]
@@ -138,7 +280,11 @@ def test_stdio_elicits_consent_for_each_help_kind(tmp_path):
                 )
                 assert current["revision"] == revision + 1
                 if level == 1:
-                    resource = (await session.read_resource(RESOURCE)).contents[0]
+                    resource = (
+                        await session.read_resource(
+                            RESOURCE.format(course="reusable-prompt")
+                        )
+                    ).contents[0]
                     assert isinstance(resource, types.TextResourceContents)
                     assert json.loads(resource.text)["hint"] == (
                         "Start from the last time you did this task by hand. "

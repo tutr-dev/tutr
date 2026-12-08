@@ -43,27 +43,36 @@ Use `--timezone America/New_York` to select an IANA timezone explicitly.
 ### Serving a local MCP session
 
 Install the optional `tutr-dev[mcp]` extra, then configure your MCP client to
-launch `tutr mcp serve --workspace /path/to/workspace --course COURSE`.
+launch `tutr mcp serve --workspace /path/to/workspace`.
 For example, from this checkout:
 
 ```bash
-uv run --extra mcp tutr mcp serve --workspace /path/to/workspace --course COURSE
+uv run --extra mcp tutr mcp serve --workspace /path/to/workspace
 ```
 
-Install the course into that workspace first. The operator can set a project
-destination inside the workspace using `--project-destination`. Tool callers
-cannot supply a destination or select a remote project.
+The server discovers workspace installations, including courses installed while
+it is running. To expose just one course, pass `--course COURSE`. The operator
+can set a project destination inside the workspace using `--project-destination`;
+it applies to each served course. Tool callers cannot supply a destination or
+select a remote project.
 
-This is a single-course stdio server, not an HTTP service. It does not take
-`--json`: stdout is reserved for MCP messages. Use `tutr_status` to see the
-committed revision and which exposed action tools are legal at that position.
-Read `tutr://session/lesson` for the current authored material. The resource
-omits private rubrics, quiz answers and project contents.
+This is a stdio server, not an HTTP service. It does not take `--json`: stdout
+is reserved for MCP messages. Call `tutr_list_courses` to discover course slugs
+and their lesson URIs. Pass the slug as `course` to `tutr_status` and the action
+tools. You may omit it when the server is pinned or only one course is installed.
+An empty workspace returns `no_courses` without a slug; an ambiguous call
+returns `course_required`. An explicit slug outside the catalog or pin returns
+`unknown_course`.
+
+Use `tutr_status` to see the course's committed revision and legal actions.
+Read `tutr://courses/COURSE/lesson` for that course's current authored material.
+The resource omits private rubrics, quiz answers and project contents.
 
 Each action takes the last observed `expected_revision` and an opaque
 `request_key`. Use a fresh key per intended action. To recover a committed
-retry, repeat the same action, arguments, key and original revision. A stale
-new action refuses; read status before choosing what to do next.
+retry, repeat the same course, action, arguments, key and original revision.
+Revisions and request keys are scoped to each course. A stale new action
+refuses; read that course's status before choosing what to do next.
 
 When core requires learner consent, the client must support MCP form
 elicitation and show the actual learner the question. Accepting the form

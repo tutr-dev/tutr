@@ -1,4 +1,4 @@
-"""Wire projections for a local, single-course MCP session."""
+"""Wire projections for local MCP sessions."""
 
 from typing import TypedDict
 
@@ -17,6 +17,7 @@ TOOL_NAMES = {
 
 
 class State(TypedDict):
+    course: str
     revision: int
     snapshot: str
     generation: int
@@ -29,9 +30,10 @@ class State(TypedDict):
     quiz_correct: bool | None
 
 
-def state(view: SessionView) -> State:
+def state(course: str, view: SessionView) -> State:
     position = view.position
     return {
+        "course": course,
         "revision": view.revision,
         "snapshot": view.snapshot,
         "generation": view.generation,
