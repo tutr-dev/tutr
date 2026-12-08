@@ -19,5 +19,5 @@ We aim to acknowledge a report within three working days, and to agree a disclos
 - The release workflow that publishes to PyPI.
 
 Tutr's `host-attested` profile trusts the host agent to report checks and learner replies honestly.
-A host that reports falsely is outside Tutr's guarantees, as the [session guide](docs/sessions.md) explains.
+A host that reports falsely is outside Tutr's guarantees, as the [session guide](docs/sessions.md) and the [threat model](docs/threat-model.md) explain.
 Escaping that trust, such as a course that writes outside its project or runs authored code during installation, is in scope.

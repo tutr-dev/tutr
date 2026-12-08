@@ -141,6 +141,9 @@ Python 3.12, 3.13 and 3.14 are supported on macOS and Linux.
 | [Command checks](docs/commands.md) | Running declared command checks through a host's permissions. |
 | [Course upgrades](docs/upgrades.md) | Previewing changed course content and accepting it. |
 | [Plugin](plugins/tutr/README.md) | How the Claude Code and Codex plugin runs Tutr. |
+| [Stability and versioning](docs/stability.md) | What each release keeps compatible, and the supported platforms. |
+| [Threat model](docs/threat-model.md) | What Tutr trusts, what it protects, and what it cannot prove. |
+| [Host qualification](docs/hosts.md) | Which agent hosts are qualified, and the evidence each needs. |
 | [Changelog](CHANGELOG.md) | What each release added and its known limits. |
 | [Releasing](RELEASING.md) | How maintainers publish a release to PyPI. |
 

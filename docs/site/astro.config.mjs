@@ -49,6 +49,11 @@ export default defineConfig({
           { label: 'Command adapter', slug: 'commands' },
           { label: 'Course upgrades', slug: 'upgrades' },
         ] },
+        { label: 'Policies', items: [
+          { label: 'Stability and versioning', slug: 'stability' },
+          { label: 'Threat model', slug: 'threat-model' },
+          { label: 'Host qualification', slug: 'hosts' },
+        ] },
         { label: 'Resources', items: [
           { label: 'Example courses ↗', link: 'https://github.com/tutr-dev/tutr/tree/main/examples' },
           { label: 'Agent Courses ↗', link: 'https://agentcourses.org' },
