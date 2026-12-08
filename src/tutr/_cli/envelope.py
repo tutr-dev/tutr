@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, TextIO
 
 from tutr._course.install import InstalledPin
-from tutr.course import CourseError, Finding, open_installed_course
+from tutr.course import CompanionVideo, CourseError, Finding, open_installed_course
 from tutr.session import Progress, SessionView
 
 VERSION = "0.1"
@@ -75,6 +75,7 @@ class Envelope:
     invalid_input: bool = False
     courses: tuple[InstalledPin, ...] | None = None
     created: tuple[str, ...] = ()
+    videos: Mapping[str, list[dict[str, str]]] | None = None
 
     @property
     def ok(self) -> bool:
@@ -114,6 +115,8 @@ class Envelope:
             value["identity"] = self.identity
         if self.courses is not None:
             value["courses"] = list(self.courses)
+        if self.videos is not None:
+            value["videos"] = dict(self.videos)
         return value
 
 
@@ -182,6 +185,21 @@ def progress_json(progress: Progress) -> dict[str, Any]:
     }
 
 
+def video_json(video: CompanionVideo) -> dict[str, str]:
+    return {
+        key: value
+        for key, value in (
+            ("url", video.url),
+            ("title", video.title),
+            ("start", video.start),
+            ("end", video.end),
+            ("transcript", video.transcript),
+            ("transcript_text", video.transcript_text),
+        )
+        if value is not None
+    }
+
+
 def from_view(
     view: SessionView,
     *,
@@ -209,6 +227,12 @@ def from_view(
         ),
         progress=progress_json(view.progress) if progress else None,
         warnings=notices(view.findings) + warnings,
+        videos={
+            "course": [video_json(video) for video in view.course_videos],
+            "lesson": [video_json(video) for video in view.lesson_videos],
+        }
+        if content and (view.course_videos or view.lesson_videos)
+        else None,
     )
 
 

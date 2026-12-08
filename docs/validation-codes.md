@@ -30,5 +30,6 @@ name several codes because one reader may group rules the other reports separate
 | Other shared authoring warnings | `unknown-key`, `missing-outcome`, `unlisted-lesson`, `unused-rubric`, `stage-without-check`, `understand-with-checks`, `demonstrate-without-explain-back` | Same codes |
 
 Tutr-specific rules for resource safety and runner settings have no reference
-equivalent. The reference reader can report several errors for one document.
+equivalent. For example, `schema-videos` reports invalid Tutr companion videos
+under `/metadata/tutr/videos`. The reference reader can report several errors for one document.
 Tutr can stop at the first refusal, so the two diagnostic lists need not match.

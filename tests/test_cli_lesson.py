@@ -36,6 +36,8 @@ def cli(consumers, tmp_path):
     validator = Draft202012Validator(schema)
 
     class Cli:
+        course_sources = courses
+
         def __init__(self):
             self.workspace = workspace
             self.revision = None
@@ -132,6 +134,60 @@ def test_course_tutor_style_carries_across_lessons_and_resume(cli):
     learner = Session.open(cli.workspace, course).view()
     assert learner.content == {"Goal": entered["content"]["Goal"]}
     assert cli.ok("progress", course)["content"] == {}
+
+
+def test_companion_videos_follow_the_current_lesson_and_audience(cli):
+    root = cli.course_sources / "minimal"
+    private = "Private transcript for the tutor.\n"
+    (root / "intro" / "tutor" / "captions.txt").parent.mkdir(exist_ok=True)
+    (root / "intro" / "tutor" / "captions.txt").write_text(private, encoding="utf-8")
+    course_video = {"url": "https://video.example/course", "title": "Introduction"}
+    lesson_video = {
+        "url": "https://video.example/lesson#chapter-1",
+        "title": "Choose a goal",
+        "start": "00:30",
+        "end": "00:01:00",
+    }
+    for path, video in [
+        ("COURSE.md", course_video),
+        ("intro/LESSON.md", {**lesson_video, "transcript": "tutor/captions.txt"}),
+    ]:
+        source = root / path
+        header, body = source.read_text(encoding="utf-8").split("\n---\n", 1)
+        source.write_text(
+            f"{header}\nmetadata:\n  tutr:\n    videos: {json.dumps([video])}"
+            f"\n---\n{body}",
+            encoding="utf-8",
+        )
+
+    tutor = cli.begin("minimal", "--project", "own")
+    assert tutor["warnings"] == []
+    assert tutor["videos"] == {
+        "course": [course_video],
+        "lesson": [
+            {
+                **lesson_video,
+                "transcript": "tutor/captions.txt",
+                "transcript_text": private,
+            }
+        ],
+    }
+    assert "Goal" in tutor["content"]
+    learner = cli.ok("start", "minimal")
+    assert learner["videos"] == {"course": [course_video], "lesson": [lesson_video]}
+    assert learner["content"] == {"Goal": tutor["content"]["Goal"]}
+
+    session = Session.open(cli.workspace, "minimal")
+    assert session.view().lesson_videos[0].transcript is None
+    assert session.view().lesson_videos[0].transcript_text is None
+    trusted = session.view(audience="tutor")
+    assert trusted.lesson_videos[0].transcript_text == private
+    assert private.strip() not in repr(trusted)
+
+    cli.ok(*cli.advance("minimal", "skip", "skip-intro", *LEARNER))
+    next_lesson = cli.ok(*cli.advance("minimal", "advance", "enter-make"))
+    assert at(next_lesson) == ("make", "goal")
+    assert next_lesson["videos"] == {"course": [course_video], "lesson": []}
 
 
 def test_learner_can_request_an_authored_hint_at_the_goal(cli):

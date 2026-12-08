@@ -26,6 +26,7 @@ from tutr._course.parse import (
     relative,
     validate,
 )
+from tutr._course.videos import videos_for
 from tutr.course import (
     ContractContext,
     CourseDefinition,
@@ -194,7 +195,12 @@ def lesson_definition(
     lesson_id = PurePosixPath(path).parent.name or course
     unique(ids["lesson"], lesson_id, "lesson", path)
     validate(meta, "lesson", path)
-    warnings.extend(extensions(meta, "lesson", path))
+    videos = videos_for(meta, path, tree)
+    warnings.extend(
+        extensions(
+            meta, "lesson", path, extra=("metadata",) if videos is not None else ()
+        )
+    )
     warnings.extend(lesson_warnings(doc, path, tree))
     headings(doc, LESSON_HEADINGS, {"Goal"}, path, "req-lesson-headings")
     checks = check_definitions(meta, lesson_id, path, ids, warnings)
@@ -230,6 +236,7 @@ def lesson_definition(
         minutes=meta.get("minutes"),
         rubric=rubric_for(doc, path, tree),
         quiz=quiz_for(doc, path, tree),
+        videos=videos or (),
     )
 
 
@@ -349,4 +356,5 @@ def read_entries(
         context=selected,
         phases=phases,
         tutor_style=style,
+        videos=videos_for(meta, "COURSE.md", tree) or (),
     )

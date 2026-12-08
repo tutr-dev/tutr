@@ -84,6 +84,64 @@ def test_validate_invalid_course(tmp_path, capsys):
 
 
 @pytest.mark.parametrize(
+    "path,field,value,pointer",
+    [
+        ("COURSE.md", None, {}, ""),
+        ("intro/LESSON.md", "strat", "00:30", "/0"),
+        ("intro/LESSON.md", "url", "http://video.example/intro", "/0/url"),
+        ("COURSE.md", "url", "https:///missing-host", "/0/url"),
+        ("intro/LESSON.md", "url", "https://video.example/invalid%z0", "/0/url"),
+        ("COURSE.md", "url", "https://user:credentials@video.example", "/0/url"),
+        ("intro/LESSON.md", "start", "00:60", "/0/start"),
+        ("COURSE.md", "start", "00:30\n", "/0/start"),
+        ("intro/LESSON.md", "end", "00:30", "/0/end"),
+        ("COURSE.md", "end", "00:29", "/0/end"),
+        ("intro/LESSON.md", "transcript", "/caption.txt", "/0/transcript"),
+        ("COURSE.md", "transcript", "../caption.txt", "/0/transcript"),
+        ("COURSE.md", "transcript", "linked-caption.txt", "/0/transcript"),
+        ("intro/LESSON.md", "transcript", "captions.txt", "/0/transcript"),
+        ("COURSE.md", "transcript", "intro", "/0/transcript"),
+    ],
+)
+def test_invalid_companion_video_points_to_the_authored_field(
+    tmp_path, capsys, path, field, value, pointer
+):
+    root = shutil.copytree(MINIMAL, tmp_path / "minimal")
+    (tmp_path / "caption.txt").write_text("Outside the course", encoding="utf-8")
+    (root / "linked-caption.txt").symlink_to("../caption.txt")
+    video = {
+        "url": "https://video.example/intro",
+        "title": "Overview",
+        "start": "00:30",
+    }
+    raw = value if field is None else [{**video, field: value}]
+    source = root / path
+    header, body = source.read_text(encoding="utf-8").split("\n---\n", 1)
+    source.write_text(
+        f"{header}\nmetadata:\n  tutr:\n    videos: {json.dumps(raw)}\n---\n{body}",
+        encoding="utf-8",
+    )
+
+    assert main(["course", "validate", str(root), "--json"]) == 2
+    envelope, human = read_envelope(capsys)
+    (finding,) = envelope["findings"]
+    location = "/metadata/tutr/videos" + pointer
+    assert (finding["code"], finding["path"], finding["pointer"]) == (
+        "schema-videos",
+        path,
+        location,
+    )
+    assert f"{path} (pointer {location}): schema-videos:" in human
+    if field == "strat":
+        assert (
+            finding["message"]
+            == "Video metadata contains fields the schema does not allow."
+        )
+    assert "credentials@" not in (json.dumps(envelope) + human)
+    assert "Outside the course" not in (json.dumps(envelope) + human)
+
+
+@pytest.mark.parametrize(
     "path,old,new,code,pointer,message",
     [
         (

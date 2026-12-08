@@ -119,7 +119,7 @@ def course_metadata(
         warnings.extend(
             Finding("unknown-key", "COURSE.md", "An unknown Tutr setting was ignored.")
             for key in known
-            if key not in {"feedback", "tutor"}
+            if key not in {"feedback", "tutor", "videos"}
         )
         if "tutor" in known:
             style, authored_style = tutor_style(known["tutor"], warnings)

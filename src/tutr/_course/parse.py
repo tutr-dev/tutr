@@ -68,8 +68,30 @@ def json_pointer(parts: Iterable[str | int]) -> str:
 def schema_finding(
     value: object, kind: str, path: str, code: str, *, check_formats: bool = True
 ) -> Finding | None:
-    validator: Any = Draft202012Validator(
+    return schema_violation(
+        value,
         SCHEMAS[kind],
+        path,
+        code,
+        redact="Tutor-only data" if kind in {"rubric", "quiz"} else None,
+        check_formats=check_formats,
+        lesson=kind == "lesson",
+    )
+
+
+def schema_violation(
+    value: object,
+    schema: Mapping[str, Any],
+    path: str,
+    code: str,
+    *,
+    prefix: tuple[str, ...] = (),
+    redact: str | None = None,
+    check_formats: bool = True,
+    lesson: bool = False,
+) -> Finding | None:
+    validator: Any = Draft202012Validator(
+        schema,
         registry=REGISTRY,
         format_checker=COURSE_FORMATS if check_formats else None,
     )
@@ -77,7 +99,7 @@ def schema_finding(
     if problem is None:
         return None
     private_check = (
-        kind == "lesson"
+        lesson
         and list(problem.absolute_path)[:1] == ["checks"]
         and isinstance(problem.instance, (dict, list))
     )
@@ -88,23 +110,28 @@ def schema_finding(
                     code,
                     path,
                     f"The '{field}' field is not allowed for {check_kind} check.",
-                    json_pointer(problem.absolute_path),
+                    json_pointer((*prefix, *problem.absolute_path)),
                 )
-    if (
-        kind in {"rubric", "quiz"} or private_check
-    ) and problem.validator != "required":
+    if private_check:
+        redact = "Tutor-only data"
+    if redact is not None and problem.validator == "additionalProperties":
+        message = f"{redact} contains fields the schema does not allow."
+    elif redact is not None and problem.validator != "required":
         # The validator's message can quote the rejected value or its children.
         message = (
-            f"Tutor-only data does not meet the schema's {problem.validator} "
+            f"{redact} does not meet the schema's {problem.validator} "
             f"rule (expected {problem.validator_value!r})."
         )
     else:
         message = problem.message
-    return Finding(code, path, message, json_pointer(problem.absolute_path))
+    return Finding(code, path, message, json_pointer((*prefix, *problem.absolute_path)))
 
 
-def extensions(metadata: dict[str, Any], kind: str, path: str) -> list[Finding]:
+def extensions(
+    metadata: dict[str, Any], kind: str, path: str, *, extra: tuple[str, ...] = ()
+) -> list[Finding]:
     known: set[str] = set(SCHEMAS[kind]["properties"])
+    known.update(extra)
     return [
         Finding("unknown-key", path, "An unknown optional field was ignored.")
         for key in metadata

@@ -260,6 +260,7 @@ Envelopes from commands that relied on it carry a `host_attested` warning.
 | `revision` | The course's committed revision, or `null`. |
 | `position` | `{"lesson": ..., "step": ...}`, or `null` outside a lesson. |
 | `content` | The learner view for short-form `start`, otherwise the tutor view for agent commands. Empty when there is no lesson content. |
+| `videos` | Optional companion video lists under `course` and `lesson` (the current lesson). Only tutor views include `transcript` and `transcript_text`. |
 | `legal_actions` | The advance verbs, and `check`, that the current step allows. |
 | `progress` | Lessons `passed`, `skipped` and `remaining`, `objectives`, `total`, `complete`, `assurance`, `streak` and `badges`, or `null`. |
 | `warnings` | A list of `{"code": ..., "message": ...}` objects, with a `path` for validation warnings. |
