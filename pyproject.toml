@@ -1,5 +1,5 @@
 [build-system]
-requires = ["uv_build==0.9.9"]
+requires = ["uv_build==0.13.10"]
 build-backend = "uv_build"
 
 [project]
@@ -58,9 +58,9 @@ mcp = [
 
 [dependency-groups]
 dev = [
-    "pyright==1.1.410",
-    "pytest==8.4.2",
-    "ruff==0.15.13",
+    "pyright==1.1.414",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
 ]
 
 [tool.uv.build-backend]
