@@ -20,6 +20,11 @@ The [stability policy](docs/stability.md) says what 1.0.0 will keep compatible; 
 - The `tutr` command for course installation and learner sessions.
 - `tutr course init` scaffolds an editable Agent Courses 0.1 course without a learner workspace.
 - `tutr course validate` checks local courses without installing them, with JSON diagnostics and optional strict warning handling.
+- Validation findings that name the field or file to fix, each listed in the [validation codes guide](docs/validation-codes.md).
+- Agent Courses file and metadata rules enforced at validation and installation; courses pinned under earlier rules still resume.
+- Optional companion videos for a course or lesson under `metadata.tutr.videos`, with start and end times and a local transcript; see [authoring](docs/authoring.md#add-an-optional-companion-video).
+- `tutr mcp serve`, a local stdio MCP server for every course installed in a workspace, from the optional `tutr-dev[mcp]` extra.
+- `tutr.conformance` provider test suites and a [host qualification harness](docs/host-qualification.md) for adapters and hosts.
 - The Tutr plugin for Claude Code and Codex, with a launcher pinned to this release.
 - Publication to PyPI through trusted publishing, with signed attestations, after the wheel and sdist install and run on macOS and Linux at Python 3.12, 3.13 and 3.14.
 - Support for Python 3.12 or later, with runtime dependencies that declare minimum versions only.
