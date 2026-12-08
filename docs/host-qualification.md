@@ -1,23 +1,10 @@
 ---
-title: Host qualification
+title: Host qualification harness
 description: Run provider conformance tests and record what a real host demonstrably enforces.
 ---
 
-Qualify a particular host, adapter, version and configuration with an observed run.
-Reader conformance, pytest provider checks and reference protocol smoke tests
-answer different questions. None qualifies a live host.
-
-| Host | Learner gate | Refusal | Explain-back edit lock | Restart/resume | Idempotent retry |
-| --- | --- | --- | --- | --- | --- |
-| ChatGPT | Unverified | Unverified | Unverified | Unverified | Unverified |
-| Codex | Unverified | Unverified | Unverified | Unverified | Unverified |
-| Claude Code | Unverified | Unverified | Unverified | Unverified | Unverified |
-| Grok Bot | Unverified | Unverified | Unverified | Unverified | Unverified |
-
-No real-host transcript has been recorded here. Do not infer qualification
-from transport support or from a plugin instructing an agent to attest.
-Record failures as failures and skipped or unsupported cases as unverified.
-Grok Bot refers to xAI's Grok. Its MCP compatibility with Tutr is unverified.
+Use these checks to exercise a particular host, adapter, version and configuration.
+See [host qualification](hosts.md) for current status and the evidence a listing requires.
 
 ## Run the provider tests
 
@@ -65,13 +52,13 @@ uv run python scripts/host_qualification.py validate reference-transcript.json
 The harness installs the synthetic course in an isolated workspace, launches
 the real `tutr mcp serve` subprocess twice with the course pinned and uses a
 Python SDK client to decline and accept forms deterministically. It verifies
-refusal without a state change, committed progress after acceptance, resume after restarting
-the process, and retry without a second confirmation. It does not simulate
+refusal without a state change, committed progress after acceptance, resume
+after restarting the process, and retry without a second confirmation. It does not simulate
 an explain-back lock: the reference server cannot provide one.
 
-## Run against a real host
+## Exercise the harness against a real host
 
-Use a clean checkout of the build you are qualifying, and record the host
+Use a clean checkout of the build you are testing, and record the host
 version, adapter version, Tutr commit, course slug and transport. Use only
 synthetic work in a new local workspace:
 
@@ -110,7 +97,7 @@ replace its case results only with observations from the real run.
 Do not retain raw wire messages, chat, replies, learner files, absolute paths,
 credentials or tool output. `validate` checks the shape and rejects undeclared
 fields; it does not authenticate the observations. Review the redacted transcript
-before linking it in a matrix update.
+before sharing it. A run against the synthetic course is not a listing run.
 
 ChatGPT qualification needs the hosted integration. Streamable HTTP, hosted
 identity and progress, and native explain-back over MCP are not supplied by
