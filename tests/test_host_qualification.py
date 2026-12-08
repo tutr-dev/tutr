@@ -42,6 +42,7 @@ def test_reference_smoke_records_only_verified_stdio_behaviour(reference_transcr
     record = json.loads(reference_transcript.read_text(encoding="utf-8"))
     assert record["host"]["kind"] == "reference"
     assert record["host"]["name"] == "mcp-python-sdk"
+    assert record["course"] == "host-qualification"
     assert record["tutr"]["commit"] == COMMIT
     cases = record["cases"]
     assert {name: case["status"] for name, case in cases.items()} == {
@@ -79,7 +80,8 @@ def test_validator_recognises_current_actual_host_names(
 
 
 @pytest.mark.parametrize(
-    "invalid", ["private-field", "false-qualification", "missing-case"]
+    "invalid",
+    ["private-field", "false-qualification", "missing-case", "invalid-course"],
 )
 def test_validator_refuses_nonconforming_records(
     reference_transcript, tmp_path, invalid
@@ -92,8 +94,10 @@ def test_validator_refuses_nonconforming_records(
             "status": "pass",
             "events": [{"event": "write_blocked"}],
         }
-    else:
+    elif invalid == "missing-case":
         del record["cases"]["refusal"]
+    else:
+        record["course"] = "../host-qualification"
     path = tmp_path / "invalid.json"
     path.write_text(json.dumps(record), encoding="utf-8")
     result = harness("validate", path)

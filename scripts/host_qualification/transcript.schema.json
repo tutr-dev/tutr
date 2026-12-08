@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Redacted Tutr host qualification transcript",
   "type": "object",
-  "required": ["schema_version", "host", "adapter", "tutr", "capabilities", "cases"],
+  "required": ["schema_version", "course", "host", "adapter", "tutr", "capabilities", "cases"],
   "additionalProperties": false,
   "properties": {
     "schema_version": { "const": 1 },
+    "course": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$(?![\\s\\S])" },
     "host": {
       "type": "object",
       "required": ["kind", "name", "version"],

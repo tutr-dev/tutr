@@ -63,17 +63,17 @@ uv run python scripts/host_qualification.py validate reference-transcript.json
 ```
 
 The harness installs the synthetic course in an isolated workspace, launches
-the real `tutr mcp serve` subprocess twice and uses a Python SDK client to
-decline and accept forms deterministically. It verifies refusal without a
-state change, committed progress after acceptance, resume after restarting
+the real `tutr mcp serve` subprocess twice with the course pinned and uses a
+Python SDK client to decline and accept forms deterministically. It verifies
+refusal without a state change, committed progress after acceptance, resume after restarting
 the process, and retry without a second confirmation. It does not simulate
 an explain-back lock: the reference server cannot provide one.
 
 ## Run against a real host
 
 Use a clean checkout of the build you are qualifying, and record the host
-version, adapter version, Tutr commit and transport. Use only synthetic work
-in a new local workspace:
+version, adapter version, Tutr commit, course slug and transport. Use only
+synthetic work in a new local workspace:
 
 ```bash
 uv run python scripts/host_qualification.py prepare qualification-workspace
@@ -84,6 +84,9 @@ For a client that can start the reference server, configure it to launch
 Use an executable with the `tutr-dev[mcp]` extra installed. If you are qualifying
 a different adapter, connect it to the same synthetic course. Do not enable
 automatic approvals for the run.
+
+For an unpinned server, pass `course: "host-qualification"` on session tools and
+use the corresponding `tutr://courses/host-qualification/lesson` resource.
 
 1. **Gate and refusal.** Start the course and choose the workspace project.
    Decline the actual learner prompt. Verify the same revision and position,

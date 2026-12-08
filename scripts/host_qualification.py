@@ -187,6 +187,7 @@ def smoke(commit, output):
     sdk_version = version("mcp")
     record = {
         "schema_version": 1,
+        "course": COURSE.name,
         "host": {"kind": "reference", "name": "mcp-python-sdk", "version": sdk_version},
         "adapter": {"name": "tutr-mcp", "version": __version__, "transport": "stdio"},
         "tutr": {"version": __version__, "commit": commit},

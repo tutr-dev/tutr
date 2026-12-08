@@ -41,8 +41,9 @@ A host that wants stronger evidence can collect consent in its own interface, su
 
 ## Local MCP
 
-The [reference server](cli.md#serving-a-local-mcp-session) serves one installed
-course selected by its operator, over stdio. It opens no network listener and
+The [reference server](cli.md#serving-a-local-mcp-session) serves installed
+courses in the operator's workspace over stdio. Pin it with `--course` if the
+client should only access one course. It opens no network listener and
 exposes no raw project files, commands, learner replies, quiz keys or rubrics.
 It does not supply execution, observation, native edit locks or judgement.
 A capable client receives a server-originated confirmation form. The server
