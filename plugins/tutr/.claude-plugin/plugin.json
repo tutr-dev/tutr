@@ -1,6 +1,6 @@
 {
   "name": "tutr",
-  "version": "0.1.0",
+  "version": "1.0.0rc1",
   "description": "Take hands-on Tutr courses with your coding agent. Tutr runs through uv, and only your own replies earn credit.",
   "author": {
     "name": "Tutr",

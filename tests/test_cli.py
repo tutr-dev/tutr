@@ -17,7 +17,7 @@ def test_help(consumers):
         version = consumer.run(*command, "--version")
         assert (version.returncode, version.stdout, version.stderr) == (
             0,
-            "0.1.0\n",
+            "1.0.0rc1\n",
             "",
         )
         unknown = consumer.run(*command, "not-a-command")

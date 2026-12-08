@@ -73,8 +73,8 @@ To pick up later in a new conversation, ask it to **"resume my Tutr course"**.
 The [plugin guide](plugins/tutr/README.md) has the details.
 
 > [!NOTE]
-> `tutr-dev` is not on PyPI yet.
-> Until it is, run the CLI with `uvx --from git+https://github.com/tutr-dev/tutr tutr`, and set `TUTR_FROM=git+https://github.com/tutr-dev/tutr` for the plugin.
+> `1.0.0rc1` is a release candidate for Tutr 1.0.0.
+> Run the CLI with `uvx --from tutr-dev==1.0.0rc1 tutr`, or install it with `uv tool install tutr-dev==1.0.0rc1`.
 
 ## Write a course
 
@@ -149,7 +149,8 @@ Python 3.12, 3.13 and 3.14 are supported on macOS and Linux.
 
 ## Status
 
-`0.1.0` is an early release for macOS and Linux, teaching through Claude Code and Codex.
+`1.0.0rc1` is the first release candidate for Tutr 1.0.0, for macOS and Linux, teaching through Claude Code and Codex.
+The [stability policy](docs/stability.md) says what 1.0.0 will keep compatible, and [host qualification](docs/hosts.md) says which hosts are qualified so far.
 The default `host-attested` profile trusts the host to report checks and learner replies honestly; it cannot independently prove where a reply came from.
 See the [changelog](CHANGELOG.md) for known limits.
 

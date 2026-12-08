@@ -83,7 +83,7 @@ Pass `--confirmed-by learner` only when the command relays something the learner
 1. Add the example:
 
    ```text
-   tutr course add gh:tutr-dev/tutr@v0.1.0#examples/reusable-prompt --json
+   tutr course add gh:tutr-dev/tutr@v1.0.0rc1#examples/reusable-prompt --json
    ```
 
 2. Ask the learner where they want to work, and wait for their reply. The example declares one option, `own`: a folder of the learner's own. It is the work folder unless they name another, which you pass as `--destination DIR`.

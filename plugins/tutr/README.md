@@ -44,7 +44,7 @@ Build a wheel, then point the launcher at it with `TUTR_FROM`:
 
 ```bash
 uv build
-export TUTR_FROM="$PWD/dist/tutr_dev-0.1.0-py3-none-any.whl"
+export TUTR_FROM="$PWD/dist/tutr_dev-1.0.0rc1-py3-none-any.whl"
 ```
 
 `TUTR_FROM` takes any `uvx --from` source, such as `git+https://github.com/tutr-dev/tutr@main`.
