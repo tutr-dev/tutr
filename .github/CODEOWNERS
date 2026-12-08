@@ -1,0 +1,10 @@
+# Every change needs a maintainer's review. The release workflow, the release
+# guide and the package metadata decide what reaches PyPI, so they are listed
+# on their own and stay owned by a maintainer if the default ever widens.
+*                               @hnrly
+/.github/                       @hnrly
+/RELEASING.md                   @hnrly
+/pyproject.toml                 @hnrly
+/uv.lock                        @hnrly
+/src/tutr/resources/            @hnrly
+/plugins/                       @hnrly
