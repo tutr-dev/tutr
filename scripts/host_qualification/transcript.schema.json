@@ -12,7 +12,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": { "enum": ["actual", "reference"] },
-        "name": { "enum": ["ChatGPT", "Codex", "Claude Code", "Pydantic AI", "mcp-python-sdk"] },
+        "name": { "enum": ["ChatGPT", "Codex", "Claude Code", "Grok Bot", "mcp-python-sdk"] },
         "version": { "$ref": "#/$defs/version" }
       }
     },

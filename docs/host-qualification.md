@@ -12,11 +12,12 @@ answer different questions. None qualifies a live host.
 | ChatGPT | Unverified | Unverified | Unverified | Unverified | Unverified |
 | Codex | Unverified | Unverified | Unverified | Unverified | Unverified |
 | Claude Code | Unverified | Unverified | Unverified | Unverified | Unverified |
-| Pydantic AI | Unverified | Unverified | Unverified | Unverified | Unverified |
+| Grok Bot | Unverified | Unverified | Unverified | Unverified | Unverified |
 
 No real-host transcript has been recorded here. Do not infer qualification
 from transport support or from a plugin instructing an agent to attest.
 Record failures as failures and skipped or unsupported cases as unverified.
+Grok Bot refers to xAI's Grok. Its MCP compatibility with Tutr is unverified.
 
 ## Run the provider tests
 

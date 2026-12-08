@@ -61,6 +61,24 @@ def test_reference_smoke_records_only_verified_stdio_behaviour(reference_transcr
 
 
 @pytest.mark.parametrize(
+    ("host_name", "exit_code"), [("Grok Bot", 0), ("Pydantic AI", 2)]
+)
+def test_validator_recognises_current_actual_host_names(
+    reference_transcript, tmp_path, host_name, exit_code
+):
+    record = json.loads(reference_transcript.read_text(encoding="utf-8"))
+    record["host"] = {"kind": "actual", "name": host_name, "version": "synthetic"}
+    record["capabilities"] = dict.fromkeys(record["capabilities"], False)
+    record["cases"] = {
+        name: {"status": "unverified", "events": []} for name in record["cases"]
+    }
+    path = tmp_path / "actual.json"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    result = harness("validate", path)
+    assert result.returncode == exit_code, (result.stdout, result.stderr)
+
+
+@pytest.mark.parametrize(
     "invalid", ["private-field", "false-qualification", "missing-case"]
 )
 def test_validator_refuses_nonconforming_records(
