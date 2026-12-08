@@ -11,6 +11,22 @@ import pytest
 PINNED = Path(__file__).parent / "fixtures/contracts/0.1"
 CASES = sorted((PINNED / "conformance/cases").iterdir())
 
+# Agent Courses reasons mapped to Tutr's stable codes in docs/validation-codes.md.
+NEGATIVE_RULES = {
+    "20-refuse-missing-goal": ("missing-goal", "req-lesson-headings"),
+    "21-refuse-unsupported-spec": ("unsupported-spec", "unsupported-spec"),
+    "22-refuse-lesson-outside-phase": ("lesson-outside-phase", "req-lesson-list"),
+    "23-refuse-duplicate-lesson-id": ("duplicate-lesson", "req-lesson-id-and-stage"),
+    "24-refuse-explain-back-without-rubric": ("missing-rubric", "req-rubric"),
+    "25-refuse-unpinned-git-project": ("bad-project", "schema-course"),
+    "26-refuse-name-mismatch": ("name-mismatch", "req-course-name"),
+    "27-refuse-objective-without-evidence": (
+        "unknown-evidence",
+        "req-objective-reference",
+    ),
+    "28-refuse-link-to-tutor": ("tutor-link", "req-course-links"),
+}
+
 
 def assert_expected(actual, expected):
     if isinstance(expected, dict):
@@ -24,6 +40,7 @@ def assert_expected(actual, expected):
         for got, want in zip(actual, expected, strict=True):
             assert_expected(got, want)
     else:
+        assert type(actual) is type(expected)
         assert actual == expected
 
 
@@ -56,4 +73,14 @@ def test_public_adapter_matches_published_expectation(case):
     assert result.returncode == 0, (result.stdout, result.stderr)
     expected = json.loads((case / "expected.json").read_text())
     assert expected.pop("course") == courses[0].name
-    assert_expected(json.loads(result.stdout), expected)
+    actual = json.loads(result.stdout)
+    assert_expected(actual, expected)
+    if expected["valid"] is False:
+        reference_rule, tutr_code = NEGATIVE_RULES[case.name]
+        assert actual["errors"] == [tutr_code], reference_rule
+
+
+@pytest.mark.parametrize(("actual", "expected"), [(True, 1), (0, False)])
+def test_adapter_matcher_does_not_confuse_boolean_and_integer(actual, expected):
+    with pytest.raises(AssertionError):
+        assert_expected({"field": [actual]}, {"field": [expected]})

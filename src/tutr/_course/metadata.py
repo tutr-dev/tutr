@@ -1,22 +1,112 @@
 """Validate Tutr's course metadata and freeze known JSON data."""
 
+import re
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
+from langcodes.tag_parser import (
+    LanguageTagError,
+    parse_tag,  # type: ignore[reportUnknownVariableType]
+)
+from language_tags import tags  # type: ignore[reportMissingTypeStubs]
+from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
+
 from tutr._course.identity import refuse
-from tutr.course import FeedbackDefinition, Finding, JsonValue, TutorStyle
+from tutr._course.parse import Tree
+from tutr.course import CourseError, FeedbackDefinition, Finding, JsonValue, TutorStyle
+
+
+def language_tag_is_valid(value: str) -> bool:
+    if not re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", value):
+        return False
+    # langcodes treats a numeric region immediately after an extlang as another extlang.
+    match = re.fullmatch(r"([a-z]{2,3})-([a-z]{3})(-\d{3}(?:-.*)?)", value.lower())
+    try:
+        if match is None:
+            subtags = cast(list[tuple[str, str]], parse_tag(value))
+        else:
+            language, extlang, suffix = match.groups()
+            subtags = cast(list[tuple[str, str]], parse_tag(language + suffix))
+            subtags.insert(1, ("extlang", extlang))
+    except LanguageTagError:
+        return False
+    seen: set[tuple[str, str]] = set()
+    for kind, subtag in subtags:
+        subtag = subtag.lower()
+        if kind in {"grandfathered", "private"} or (
+            kind == "language" and subtag.startswith("x-")
+        ):
+            continue
+        if kind == "territory":
+            kind = "region"
+        if kind == "extension":
+            subtag = subtag[0]
+        elif kind not in cast(list[str], tags.types(subtag)) and not (  # type: ignore[reportUnknownMemberType]
+            kind == "language"
+            and "qaa" <= subtag <= "qtz"
+            and len(subtag) == 3
+            or kind == "script"
+            and "qaaa" <= subtag <= "qabx"
+            or kind == "region"
+            and (
+                subtag in {"aa", "zz"}
+                or "qm" <= subtag <= "qz"
+                or "xa" <= subtag <= "xz"
+            )
+        ):
+            return False
+        key = (kind, "" if kind == "extlang" else subtag)
+        if key in seen:
+            return False
+        seen.add(key)
+    return True
+
+
+def spdx_identifier(value: str) -> bool:
+    if not re.fullmatch(r"[A-Za-z0-9.-]+\+?", value) or value.lower().startswith(
+        "licenseref-"
+    ):
+        return False
+    try:
+        canonicalize_license_expression(value)
+    except InvalidLicenseExpression:
+        return False
+    return True
+
+
+def validate_license(license_name: str, tree: Tree) -> None:
+    if spdx_identifier(license_name):
+        return
+    code, path = "schema-course", "COURSE.md"
+    message = "License must be an SPDX identifier or a file inside the course."
+    if license_name.startswith("/"):
+        refuse(code, path, message)
+    try:
+        target = tree.resolve(license_name, path, code)
+    except CourseError:
+        refuse(code, path, message)
+    entry = tree.entries.get(target)
+    if entry is None or entry.kind != "f" or tree.is_protected(target):
+        refuse(code, path, message)
 
 
 def course_metadata(
-    raw: dict[str, Any],
+    raw: dict[str, Any], *, check_language: bool = True
 ) -> tuple[
     Mapping[str, JsonValue], FeedbackDefinition | None, TutorStyle | None, list[Finding]
 ]:
     result: dict[str, JsonValue] = {
         key: raw[key] for key in ("language", "author", "homepage") if key in raw
     }
+    language = raw.get("language")
+    if (
+        check_language
+        and isinstance(language, str)
+        and not language_tag_is_valid(language)
+    ):
+        refuse("schema-course", "COURSE.md", "Metadata language must be a BCP 47 tag.")
     warnings: list[Finding] = []
     feedback = None
     style = None

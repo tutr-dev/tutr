@@ -1,7 +1,7 @@
-"""Tutr accepts what the pinned 0.1 reference reader accepts, and refuses the rest.
+"""Tutr reads the 0.1 format, including the specification's file-only link rule.
 
-Each case is a published conformance course with one small edit. The expected
-readings below are what the reference reader at the pinned commit reports.
+Each case is a published conformance course with one small edit. The readings
+follow the reference reader except where it disagrees with the specification.
 """
 
 import shutil
@@ -93,10 +93,6 @@ ACCEPTED = {
             "finish/checks/fixtures/x/pass/a.py": ("write", "x\n"),
         },
     ),
-    "link to a lesson folder": (
-        MINIMAL,
-        {"COURSE.md": ("replace", "## Lessons", "See [it](finish/).\n\n## Lessons")},
-    ),
     "link through a missing folder and back": (
         MINIMAL,
         before("Explain back", "[me](missing/../LESSON.md)"),
@@ -171,6 +167,11 @@ def test_reference_valid_variants_are_read(tmp_path, name):
 
 
 REFUSED = {
+    "link to a lesson folder": (
+        MINIMAL,
+        {"COURSE.md": ("replace", "## Lessons", "See [it](finish/).\n\n## Lessons")},
+        "req-course-links",
+    ),
     "link into tutor": (
         MINIMAL,
         before("Explain back", "[r](tutor/rubric.md)"),
