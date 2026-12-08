@@ -142,6 +142,7 @@ Python 3.12, 3.13 and 3.14 are supported on macOS and Linux.
 | [Course upgrades](docs/upgrades.md) | Previewing changed course content and accepting it. |
 | [Plugin](plugins/tutr/README.md) | How the Claude Code and Codex plugin runs Tutr. |
 | [Changelog](CHANGELOG.md) | What each release added and its known limits. |
+| [Releasing](RELEASING.md) | How maintainers publish a release to PyPI. |
 
 ## Status
 
