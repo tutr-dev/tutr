@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tutr._storage import CourseStore
 from tutr.course import HOST_ATTESTED_01, CourseError, install_course
 from tutr.host import (
     AssessmentModeReport,
@@ -138,15 +139,17 @@ class Journey:
         self.do(Advance())
         self.step("finish", "calls")
 
-    def finish_review(self, *, answer=True, run_check=True):
+    def finish_check(self, *, answer=True):
         self.finish_calls()
         if answer:
             self.do(PutCall("choose-check"))
             self.do(AnswerCall("choose-check", PRIVATE_REPLY))
         self.do(Advance())
         self.step("finish", "check")
-        if run_check:
-            self.do(RunCheck("final-check"))
+
+    def finish_review(self, *, answer=True):
+        self.finish_check(answer=answer)
+        self.do(RunCheck("final-check"))
         self.do(Advance())
         self.step("finish", "review")
 
@@ -332,20 +335,19 @@ def test_nonlearner_call_does_not_prevent_passing_but_never_settles(setup, origi
 
 
 @pytest.mark.parametrize("result", ["missing", "fail", "error", "not-run"])
-def test_required_evidence_failure_or_absence_blocks_completion(setup, result):
+def test_required_evidence_failure_or_absence_blocks_review(setup, result):
     workspace, host, journey = setup
     host.results["final-check"] = result
-    journey.finish_review(run_check=result != "missing")
-    journey.do(Advance())
+    journey.finish_check()
+    if result != "missing":
+        journey.do(RunCheck("final-check"))
     before = journey.session.view()
-    with pytest.raises(CourseError) as premature:
-        journey.do(ExplainBack(PRIVATE_ATTEMPT))
-    assert premature.value.code == "invalid_action"
-    assert not host.judgements
     with pytest.raises(CourseError) as error:
         journey.do(Advance())
     assert error.value.code == "invalid_action"
+    assert error.value.findings[0].code == "required-checks-pending"
     after = journey.session.view()
+    journey.step("finish", "check")
     assert after.revision == before.revision
     assert after.progress.passed == ()
     assert objectives(after) == ()
@@ -360,6 +362,36 @@ def test_required_evidence_failure_or_absence_blocks_completion(setup, result):
             assert "admission" not in reports[0]
 
 
+def test_legacy_review_resumes_without_permitting_judgement_or_completion(setup):
+    workspace, host, journey = setup
+    journey.finish_check()
+    host.results["final-check"] = "fail"
+    checked = journey.do(RunCheck("final-check"))
+    review = CourseStore.open(workspace, "quickstart").append(
+        {"kind": "step-entered", "lesson": "finish", "step": "review"},
+        expected_revision=checked.revision,
+        request_key="legacy-review",
+    )
+    reopened = Journey(Session.open(workspace, "quickstart", host.services()))
+    reopened.step("finish", "review")
+    assert reopened.session.view().revision == review.revision
+    retried = reopened.do(Advance(), key="legacy-review", revision=checked.revision)
+    assert retried.revision == review.revision
+
+    entered = reopened.do(Advance())
+    reopened.step("finish", "explain-back")
+    with pytest.raises(CourseError) as premature:
+        reopened.do(ExplainBack(PRIVATE_ATTEMPT))
+    assert premature.value.code == "invalid_action"
+    assert premature.value.findings[0].code == "required-checks-pending"
+    assert not host.judgements
+    with pytest.raises(CourseError) as error:
+        reopened.do(Advance())
+    assert error.value.code == "invalid_action"
+    assert error.value.findings[0].code == "required-checks-pending"
+    assert reopened.session.view().revision == entered.revision
+
+
 def test_optional_failed_evidence_allows_lesson_pass_without_its_objective(setup):
     workspace, host, journey = setup
     host.results["agent-readable"] = "fail"
@@ -370,6 +402,7 @@ def test_optional_failed_evidence_allows_lesson_pass_without_its_objective(setup
     journey.do(RunCheck("agent-readable"))
     journey.do(RunCheck("final-check"))
     journey.do(Advance())
+    journey.step("finish", "review")
     finished = journey.complete_finish()
     assert finished.progress.passed == ("finish",)
     assert objectives(finished) == ("agent-passes", "agent-explained")
@@ -532,6 +565,7 @@ def test_quiz_is_sequential_and_retries_wrong_answers_without_credit(setup):
     journey.do(Advance())
     journey.do(Advance())
     journey.do(Advance())
+    journey.do(RunCheck("agent-runs"))
     journey.do(Advance())
     journey.step("make", "review")
     before = journey.session.view()
@@ -748,21 +782,20 @@ def test_missing_judgement_service_cannot_complete_an_assessed_lesson(setup):
     assert_private_absent(workspace, PRIVATE_ATTEMPT)
 
 
-def test_failed_required_check_can_return_to_build_and_retry_with_new_evidence(setup):
+def test_failed_required_check_can_retry_in_place_with_new_evidence(setup):
     workspace, host, journey = setup
     host.results["final-check"] = "fail"
-    journey.finish_review()
-    assert "Revise" in journey.session.view().legal_actions
-    journey.do(Revise())
-    journey.step("finish", "build")
-    assert host.gates[-1].gate == "revise"
-    host.results["final-check"] = "pass"
-    journey.do(Advance())
-    journey.step("finish", "calls")
-    journey.do(Advance())
+    journey.finish_check()
+    journey.do(RunCheck("final-check"))
+    with pytest.raises(CourseError) as error:
+        journey.do(Advance())
+    assert error.value.findings[0].code == "required-checks-pending"
     journey.step("finish", "check")
+    assert "Revise" not in journey.session.view().legal_actions
+    host.results["final-check"] = "pass"
     journey.do(RunCheck("final-check"))
     journey.do(Advance())
+    journey.step("finish", "review")
     finished = journey.complete_finish()
     assert finished.progress.passed == ("finish",)
     assert objectives(finished) == ("agent-passes", "agent-explained")

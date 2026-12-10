@@ -666,8 +666,8 @@ def test_required_outcome_and_optional_failure_give_truthful_progress(
         request, {"pass": 0, "fail": 1, "error": 2, "not-run": 0}[required_result]
     )
     journey.do(RunCheck("agent-runs"))
-    journey.do(Advance())
     if required_result == "pass":
+        journey.do(Advance())
         completed = journey.do(Advance())
         assert completed.progress.passed == ("make",)
         assert tuple(item.id for item in completed.progress.objectives) == (
@@ -677,6 +677,7 @@ def test_required_outcome_and_optional_failure_give_truthful_progress(
         with pytest.raises(CourseError) as error:
             journey.do(Advance())
         assert error.value.code == "invalid_action"
+        assert error.value.findings[0].code == "required-checks-pending"
         assert journey.session.view().progress.passed == ()
         assert journey.session.view().progress.objectives == ()
 

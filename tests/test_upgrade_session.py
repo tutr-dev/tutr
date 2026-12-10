@@ -165,7 +165,7 @@ def test_upgrade_cannot_reuse_a_durable_quiz_key_after_reopening(tmp_path):
     from test_upgrade import Host, course_source
 
     from tutr.course import install_course
-    from tutr.session import AnswerQuiz, ChooseProject, Start
+    from tutr.session import AnswerQuiz, ChooseProject, RunCheck, Start
     from tutr.upgrade import AcceptUpgrade
 
     source = course_source(tmp_path / "source")
@@ -188,7 +188,15 @@ def test_upgrade_cannot_reuse_a_durable_quiz_key_after_reopening(tmp_path):
             action, expected_revision=revision, request_key=f"step-{revision}"
         )
     while session.view().position.step != "review":
-        revision = session.view().revision
+        view = session.view()
+        revision = view.revision
+        if view.position.step == "check":
+            session.apply(
+                RunCheck("work-ok"),
+                expected_revision=revision,
+                request_key=f"step-{revision}",
+            )
+            revision = session.view().revision
         session.apply(
             Advance(), expected_revision=revision, request_key=f"step-{revision}"
         )
