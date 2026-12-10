@@ -419,6 +419,37 @@ def test_cli_start_local_path_matches_add_then_start(
     assert capsys.readouterr() == second
 
 
+def test_cli_start_names_the_workspace_searched(source, workspace, monkeypatch, capsys):
+    install_course(source, workspace=workspace)
+    other = workspace.parent / "other workspace"
+    other.mkdir()
+    monkeypatch.chdir(other)
+
+    assert main(["start", source.name, "--json"]) == 3
+    output = capsys.readouterr()
+    refusal = json.loads(output.out)
+    assert refusal["code"] == "invalid_source"
+    assert str(other.resolve()) in refusal["message"]
+    assert "tutr course add SOURCE --workspace DIR" in refusal["advice"]
+    assert "rerun with `--workspace DIR`" in refusal["advice"]
+    assert refusal["message"] in output.err
+    assert refusal["advice"] in output.err
+
+    assert main(["start", source.name, "--workspace", str(workspace), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["course"] == source.name
+
+
+def test_sdk_names_resolved_empty_workspace(workspace, monkeypatch):
+    monkeypatch.chdir(workspace.parent)
+
+    with fails("invalid_source", "req-course-pin") as failure:
+        open_installed_course("minimal", workspace=workspace.name)
+
+    message = failure.value.findings[0].message
+    assert str(workspace.resolve()) in message
+    assert "Install it here or use the workspace where it was installed." in message
+
+
 @pytest.mark.parametrize("nested_workspace", [False, True])
 def test_cli_start_resumes_when_workspace_is_inside_source(
     source, nested_workspace, monkeypatch, capsys

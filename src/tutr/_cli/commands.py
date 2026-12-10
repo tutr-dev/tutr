@@ -1057,10 +1057,13 @@ def refusal_advice(error: CourseError, course: str | None) -> str:
             f"Stop and tell the learner that {name}'s records need inspection "
             f"before anything else; {LEARNER_REPLY}."
         )
-    if error.code == "invalid_source" and finding in {
-        "req-course-pin",
-        "req-course-name",
-    }:
+    if error.code == "invalid_source" and finding == "req-course-pin":
+        return (
+            f"Add {name} here with `tutr course add SOURCE --workspace DIR` "
+            "using the workspace shown above, or rerun with "
+            f"`--workspace DIR` pointing to where it was installed; {NO_REPLY}."
+        )
+    if error.code == "invalid_source" and finding == "req-course-name":
         return f"Add {name} with `tutr course add SOURCE`, then rerun; {NO_REPLY}."
     if error.code in INSPECT_CODES:
         return (
