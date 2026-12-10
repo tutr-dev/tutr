@@ -1,5 +1,7 @@
 """Read fixed tutor-only rubric and quiz resources without exposing answers."""
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any, cast
 
 from tutr._course.identity import refuse
@@ -46,6 +48,30 @@ def rubric_for(doc: Document, path: str, tree: Tree) -> RubricDefinition | None:
             "Rubric denominator must equal its top-level criteria count.",
         )
     return RubricDefinition(rubric_path, threshold, tuple(criteria), rubric.body)
+
+
+def option_feedback(
+    value: object, *, answer: int, option_count: int, path: str
+) -> Mapping[int, str]:
+    if not isinstance(value, dict):
+        refuse("req-quiz", path, "Quiz feedback needs a mapping of wrong options.")
+    entries = cast(dict[object, object], value)
+    feedback: dict[int, str] = {}
+    for option, text in entries.items():
+        if (
+            type(option) is not int
+            or not 0 <= option < option_count
+            or option == answer
+            or not isinstance(text, str)
+            or not text.strip()
+        ):
+            refuse(
+                "req-quiz",
+                path,
+                "Quiz feedback needs wrong option indices and non-empty text.",
+            )
+        feedback[option] = text
+    return MappingProxyType(feedback)
 
 
 def quiz_for(doc: Document, path: str, tree: Tree) -> tuple[QuizQuestion, ...]:
@@ -105,5 +131,15 @@ def quiz_for(doc: Document, path: str, tree: Tree) -> tuple[QuizQuestion, ...]:
             not isinstance(reteach, str) or not reteach.strip()
         ):
             refuse("req-quiz", key_path, "Quiz reteach needs non-empty text.")
-        result.append(QuizQuestion(question, tuple(options), position, why, reteach))
+        feedback = option_feedback(
+            answer_map.get("feedback", {}),
+            answer=position,
+            option_count=len(options),
+            path=key_path,
+        )
+        result.append(
+            QuizQuestion(
+                question, tuple(options), position, why, reteach, feedback=feedback
+            )
+        )
     return tuple(result)

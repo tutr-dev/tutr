@@ -87,13 +87,14 @@ def render(
     help: HelpResult | None = None,
     quiz: QuizFeedback | None = None,
     quiz_index: int = 0,
-    quiz_retry: bool = False,
+    quiz_retry_answer: int | None = None,
     *,
     timezone: tzinfo | None = None,
     now: datetime | None = None,
 ) -> SessionView:
     record = stored.record
     lesson = current_lesson(course, record)
+    quiz_retry = quiz_retry_answer is not None
     content: dict[str, str] = {}
     feedback: dict[str, str | bool | int] = {}
     if audience == "tutor" and course.tutor_style is not None:
@@ -109,10 +110,13 @@ def render(
             help = replace(help, hint=None)
     if quiz is not None:
         feedback.update(correct=quiz.correct, revisit=quiz.revisit)
-        if audience == "tutor" and quiz.explanation is not None:
-            content["quiz-why"] = quiz.explanation
-        elif audience == "learner":
-            quiz = replace(quiz, explanation=None)
+        if audience == "tutor":
+            if quiz.explanation is not None:
+                content["quiz-why"] = quiz.explanation
+            if quiz.option_feedback is not None:
+                content["quiz-feedback"] = quiz.option_feedback
+        else:
+            quiz = replace(quiz, explanation=None, option_feedback=None)
     position = None
     if lesson is not None:
         position = Position(lesson.id, record["position"]["step"])
@@ -163,13 +167,17 @@ def render(
             content[f"quiz-{quiz_index}"] = (
                 question.question + "\n" + "\n".join(question.options)
             )
-            if quiz_retry:
+            if quiz_retry_answer is not None:
                 feedback["quiz_retry"] = True
                 if audience == "tutor":
                     if "Build" in lesson.sections:
                         content["Build"] = lesson.sections["Build"]
                     if question.reteach is not None:
                         content["quiz-reteach"] = question.reteach
+                    if quiz is None:
+                        option_feedback = question.feedback.get(quiz_retry_answer)
+                        if option_feedback is not None:
+                            content["quiz-feedback"] = option_feedback
     return SessionView(
         stored.revision,
         course.context,

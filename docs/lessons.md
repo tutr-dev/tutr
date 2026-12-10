@@ -147,6 +147,7 @@ The corresponding lesson section uses numbered questions with list options:
 
 Make wrong options reflect plausible misconceptions and explain why the correct answer works.
 Optional `reteach` guidance should help the learner reason, not reveal the correct option.
+Use [wrong-option feedback](authoring.md#address-a-specific-wrong-quiz-answer) to address a particular misconception.
 Use the complete [quiz reteaching example](../examples/quiz-reteach/COURSE.md) for the matching learner-facing question format.
 
 There is no fixed requirement for exactly three quiz questions in every lesson.

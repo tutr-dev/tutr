@@ -39,6 +39,55 @@ def test_quiz_rejects_invalid_reteaching_when_present(quiz_course, reteach):
     assert refused.value.findings[0].code == "req-quiz"
 
 
+@pytest.mark.parametrize(
+    ("field", "expected"),
+    [
+        ("", {}),
+        ("  feedback: {}\n", {}),
+        (
+            "  feedback: {1: Try a different example.}\n",
+            {1: "Try a different example."},
+        ),
+    ],
+)
+def test_quiz_accepts_optional_wrong_option_feedback(quiz_course, field, expected):
+    key = quiz_course / "finish/tutor/quiz.yaml"
+    key.write_text(key.read_text() + field)
+
+    question = open_course(quiz_course).lessons[0].quiz[0]
+
+    assert question.feedback == expected
+
+
+@pytest.mark.parametrize(
+    "feedback",
+    [
+        "null",
+        "[Try again.]",
+        '{"1": Try again.}',
+        "{true: Try again.}",
+        "{1.0: Try again.}",
+        "{-1: Try again.}",
+        "{2: Try again.}",
+        "{0: That is the answer.}",
+        "{1: false}",
+        '{1: ""}',
+        '{1: "   "}',
+    ],
+)
+def test_quiz_rejects_invalid_wrong_option_feedback(quiz_course, feedback):
+    path = "finish/tutor/quiz.yaml"
+    key = quiz_course / path
+    key.write_text(key.read_text() + f"  feedback: {feedback}\n")
+
+    with pytest.raises(CourseError) as refused:
+        open_course(quiz_course)
+
+    assert [(item.code, item.path) for item in refused.value.findings] == [
+        ("req-quiz", path)
+    ]
+
+
 class Host:
     def confirm_gate(self, request):
         return GateReport(request.binding, "learner")
