@@ -4,7 +4,7 @@ This file records each Tutr release, newest first.
 Each release publishes the `tutr-dev` distribution to PyPI; the import and command remain `tutr`.
 A release is the `v<version>` tag that matches `tutr.__version__`.
 
-## 1.0.0rc1 - Unreleased
+## 1.0.0rc1 - 2026-12-10
 
 The first release candidate for Tutr 1.0.0, and the first published release.
 It reads Agent Courses 0.1 folders and teaches through durable sessions.
@@ -20,6 +20,11 @@ The [stability policy](docs/stability.md) says what 1.0.0 will keep compatible; 
 - The `tutr` command for course installation and learner sessions.
 - `tutr course init` scaffolds an editable Agent Courses 0.1 course without a learner workspace.
 - `tutr course validate` checks local courses without installing them, with JSON diagnostics and optional strict warning handling.
+- `open_course(..., strict=True)` treats validation warnings as failures in the SDK, as `tutr course validate --strict` does.
+- Authoring warnings for one-question or two-option quizzes, single-criterion rubrics and objectives proved only by an optional check.
+- Optional `feedback` for individual wrong quiz options, shown to the tutor as `quiz-feedback`.
+- Entering review requires every required check to pass; the refusal carries the `required-checks-pending` finding.
+- A missing installed course names the workspace that Tutr searched.
 - Validation findings that name the field or file to fix, each listed in the [validation codes guide](docs/validation-codes.md).
 - Agent Courses file and metadata rules enforced at validation and installation; courses pinned under earlier rules still resume.
 - Optional companion videos for a course or lesson under `metadata.tutr.videos`, with start and end times and a local transcript; see [authoring](docs/authoring.md#add-an-optional-companion-video).
