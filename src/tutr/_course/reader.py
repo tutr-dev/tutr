@@ -39,6 +39,17 @@ COURSE_HEADINGS = {"Outcome", "Lessons", "Before you start"}
 LESSON_HEADINGS = {"Goal", "Build", "Hints", "Quiz", "Explain back"}
 
 
+class StrictValidationError(CourseError):
+    def __init__(self, course: CourseDefinition) -> None:
+        self.course_name = course.summary["name"]
+        self.profile = course.context.profile
+        super().__init__(
+            "invalid_course",
+            course.warnings,
+            message=f"Course {self.course_name} did not pass strict validation.",
+        )
+
+
 def validate_subtree(
     tree: Tree,
     base: str,

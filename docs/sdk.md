@@ -76,6 +76,9 @@ Existing development installations are not silently reinterpreted as 0.1.
 It checks the pinned schemas, Markdown structure, curriculum order, identifiers, check ownership, objectives, assessments and contained resources.
 Lesson IDs come from their containing folder names; moving the whole course keeps them unchanged.
 Unknown optional fields are ignored; `warnings` reports them without activating extensions.
+By default, validation warnings are returned on the definition.
+Pass `strict=True` to `open_course` to treat warnings as failures, just like `tutr course validate --strict`.
+If there are any warnings, it raises `CourseError` with code `invalid_course` and all warnings in `findings`.
 The YAML interpretation is 1.2: `true` and `false` are booleans; `yes`, `no`, `on` and `off` remain strings.
 Duplicate mapping keys and unsafe YAML tags refuse the read.
 
