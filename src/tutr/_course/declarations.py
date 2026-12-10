@@ -101,13 +101,24 @@ def objective_definitions(
     for item in meta.get("objectives", []):
         unique(ids["objective"], item["id"], "objective", path)
         warnings.extend(unknown_keys(item, {"id", "text", "by"}, path))
-        if not any(check.id == item["by"] for check in checks) and not (
-            item["by"] == "explain-back" and "Explain back" in doc.sections
+        evidence = item["by"]
+        check = next((check for check in checks if check.id == evidence), None)
+        if check is None and not (
+            evidence == "explain-back" and "Explain back" in doc.sections
         ):
             refuse(
                 "req-objective-reference",
                 path,
                 "An objective needs evidence in the same lesson.",
             )
-        objectives.append(ObjectiveDefinition(item["id"], item["text"], item["by"]))
+        if check is not None and not check.required:
+            warnings.append(
+                warning(
+                    "objective-optional-check",
+                    path,
+                    "A learner can pass the lesson without passing this objective's "
+                    "optional evidence check.",
+                )
+            )
+        objectives.append(ObjectiveDefinition(item["id"], item["text"], evidence))
     return tuple(objectives)
