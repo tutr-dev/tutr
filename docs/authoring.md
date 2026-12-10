@@ -126,6 +126,17 @@ Validation is local and read-only. It does not install a course or execute autho
 Relative Markdown links must point to files, not folders. For example, link to a folder's `README.md`.
 If you supply them, use an absolute URI for `metadata.homepage`, a BCP 47 tag for `metadata.language` and an SPDX identifier or a course file for `license`.
 
+Tutr warns about assessments that might be too narrow:
+
+| Warning | When it appears |
+| --- | --- |
+| `single-question-quiz` | A lesson's quiz has exactly one question. |
+| `two-option-quiz` | Every question in a lesson's quiz has exactly two options. |
+| `single-criterion-rubric` | An explain-back rubric scores exactly one criterion. |
+
+These warnings point to the lesson for quizzes and to the rubric file for explain-back.
+Courses can still use these valid Agent Courses 0.1 assessments outside strict validation.
+
 After editing the source, an existing installation still uses its pinned snapshot.
 Use an [explicit course upgrade](upgrades.md) to accept new content for an existing session.
 Before sharing, [preview in a separate workspace and publish a stable Git source](publishing.md).

@@ -331,11 +331,11 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
             "--met",
             "0",
             "--of",
-            "1",
+            "2",
             *ATTEST,
         )
     )
-    assert "0 of 1 criteria met, which did not pass" in failed["message"]
+    assert "0 of 2 criteria met, which did not pass" in failed["message"]
     assert at(failed) == ("finish", "explain-back")
     resumed = cli.ok("resume", "minimal", *ATTEST)
     for envelope in (failed, resumed):
@@ -358,9 +358,9 @@ def test_minimal_course_completes_through_cli(cli, tmp_path):
             "--submission",
             answer,
             "--met",
-            "1",
+            "2",
             "--of",
-            "1",
+            "2",
             *ATTEST,
         )
     )
@@ -434,7 +434,7 @@ def test_refusals_exit_3(cli, tmp_path):
     assert set(learner["content"]) == {"Goal"}
     answer = tmp_path / "explanation.txt"
     answer.write_text("It is the smallest step toward the goal.")
-    judgement = ("--submission", answer, "--met", "1", "--of", "1")
+    judgement = ("--submission", answer, "--met", "2", "--of", "2")
     unattested_answer = cli.advance(
         "minimal", "explain-back", "unattested-answer", *judgement
     )
