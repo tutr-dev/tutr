@@ -10,7 +10,10 @@ def test_help(consumers):
     assert console.returncode == module.returncode == empty.returncode == 0
     assert empty_module.returncode == 0
     assert console.stdout == module.stdout == empty.stdout == empty_module.stdout
-    assert "Tutr SDK and CLI foundation." in console.stdout
+    assert (
+        "Tutr: turn the AI you already use into a one-to-one tutor for Agent Courses."
+        in console.stdout
+    )
     assert "--help" in console.stdout and "--version" in console.stdout
     assert console.stderr == module.stderr == empty.stderr == empty_module.stderr == ""
     for command in ([consumer.console], [consumer.python, "-I", "-m", "tutr"]):
