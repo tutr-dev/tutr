@@ -35,6 +35,7 @@ The [stability policy](docs/stability.md) says what 1.0.0 will keep compatible; 
 - Support for Python 3.12 or later, with runtime dependencies that declare minimum versions only.
 - CLI and storage schemas published at the addresses their `$id` names.
 - A [stability policy](docs/stability.md), a [threat model](docs/threat-model.md) and [host qualification](docs/hosts.md) criteria.
+- The Tutr Done brand in the README and documentation site, with package and plugin descriptions that name no host.
 
 ### Known limits
 

@@ -5,12 +5,12 @@ build-backend = "uv_build"
 [project]
 name = "tutr-dev"
 version = "1.0.0rc1"
-description = "Turn your coding agent into a one-to-one tutor for Agent Courses"
+description = "An open SDK and CLI that turn the AI you already use into a one-to-one tutor for Agent Courses"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-keywords = ["agent-courses", "ai-tutor", "education", "claude-code", "codex", "learning"]
+keywords = ["agent-courses", "ai-tutor", "education", "learning"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
