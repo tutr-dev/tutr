@@ -1,5 +1,5 @@
 [build-system]
-requires = ["uv_build==0.9.9"]
+requires = ["uv_build==0.13.15"]
 build-backend = "uv_build"
 
 [project]
@@ -29,12 +29,12 @@ classifiers = [
 # pins the versions contributors and CI use. No upper caps, so embedding
 # applications can resolve Tutr beside their own dependencies.
 dependencies = [
-    "filelock>=3.12",
+    "filelock>=4.5.3",
     "jsonschema>=4.18",
     "langcodes>=3.5",
     "language-tags>=1.3",
-    "markdown-it-py>=3.0",
-    "packaging>=26.0",
+    "markdown-it-py>=4.3.0",
+    "packaging>=26.4",
     "referencing>=0.31",
     "rfc3986-validator>=0.1.1",
     "ruamel-yaml>=0.18",
@@ -58,9 +58,9 @@ mcp = [
 
 [dependency-groups]
 dev = [
-    "pyright==1.1.410",
-    "pytest==8.4.2",
-    "ruff==0.15.13",
+    "pyright==1.1.414",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
 ]
 
 [tool.uv.build-backend]
