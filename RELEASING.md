@@ -10,7 +10,7 @@ A repository administrator does these once, before the first release.
 
 1. **PyPI trusted publisher.** On PyPI, add a pending publisher for project `tutr-dev`: owner `tutr-dev`, repository `tutr`, workflow `release.yml`, environment `pypi`.
 2. **TestPyPI trusted publisher.** On TestPyPI, add the same pending publisher with environment `testpypi`.
-3. **GitHub environments.** Create `pypi` and `testpypi` under Settings → Environments. Give `pypi` a required reviewer, and limit it to tags matching `v*`.
+3. **GitHub environments.** Create `pypi` and `testpypi` under Settings → Environments. Give both a required reviewer. Limit `pypi` to tags matching `v*`. Let `testpypi` deploy from the `main` branch, because the rehearsal runs there; otherwise GitHub rejects it at the approval gate.
 4. **Tag protection.** Add a ruleset for tags matching `v*`: only maintainers create them, and nobody updates or deletes them.
 
 ## Cut a release
