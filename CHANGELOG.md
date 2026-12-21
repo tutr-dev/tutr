@@ -4,7 +4,7 @@ This file records each Tutr release, newest first.
 Each release publishes the `tutr-dev` distribution to PyPI; the import and command remain `tutr`.
 A release is the `v<version>` tag that matches `tutr.__version__`.
 
-## 1.0.0rc2 - Unreleased
+## 1.0.0rc2 - 2026-12-21
 
 The second release candidate for Tutr 1.0.0.
 It carries Tutr's new look; courses, sessions and commands behave as in 1.0.0rc1.
