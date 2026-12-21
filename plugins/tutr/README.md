@@ -1,6 +1,6 @@
 # The Tutr plugin
 
-This plugin lets Claude Code and Codex tutor you through Tutr courses.
+This plugin installs Tutr in Claude Code and Codex, so you can take Tutr courses there.
 You need only [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
 You never type an install command for Tutr: the plugin runs Tutr through uv for you.
 If uv panics while starting in the host sandbox, the launcher exits 4 with one retry instruction.
