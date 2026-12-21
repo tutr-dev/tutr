@@ -24,7 +24,7 @@ The plugin uses its own launcher; it does not require a globally installed `tutr
 For the standalone CLI:
 
 ```bash
-uv tool install 'tutr-dev==1.0.0rc1'
+uv tool install 'tutr-dev==1.0.0rc2'
 tutr --version
 ```
 
@@ -42,12 +42,12 @@ Do not turn off the host's general permission checks.
 
 ## The plugin cannot find the Tutr package
 
-The launcher runs `tutr-dev==1.0.0rc1` from PyPI, so uv must be able to reach PyPI or your configured package index.
-Check with `uvx --from tutr-dev==1.0.0rc1 tutr --version`.
+The launcher runs `tutr-dev==1.0.0rc2` from PyPI, so uv must be able to reach PyPI or your configured package index.
+Check with `uvx --from tutr-dev==1.0.0rc2 tutr --version`.
 If your network cannot reach PyPI, point the launcher at another source before starting your host:
 
 ```bash
-export TUTR_FROM='git+https://github.com/tutr-dev/tutr.git@v1.0.0rc1'
+export TUTR_FROM='git+https://github.com/tutr-dev/tutr.git@v1.0.0rc2'
 ```
 
 Restart Claude Code or Codex from that same terminal so the launcher inherits the setting.

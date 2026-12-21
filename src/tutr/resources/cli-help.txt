@@ -1,4 +1,4 @@
-Tutr SDK and CLI foundation.
+Tutr: turn the AI you already use into a one-to-one tutor for Agent Courses.
 
 Create or validate a local course, or teach an installed course:
 

@@ -12,7 +12,7 @@ New to the SDK? Start with the [SDK quickstart](sdk-quickstart.md).
 ## Install from PyPI
 
 ```bash
-uv add 'tutr-dev==1.0.0rc1'
+uv add 'tutr-dev==1.0.0rc2'
 ```
 
 The distribution name is `tutr-dev`; the import and command remain `tutr`.
@@ -31,7 +31,7 @@ uv build --python 3.12.11
 Install the local wheel into a Python 3.12 environment, then inspect the shell:
 
 ```bash
-python -m pip install dist/tutr_dev-1.0.0rc1-py3-none-any.whl
+python -m pip install dist/tutr_dev-1.0.0rc2-py3-none-any.whl
 tutr --help
 tutr --version
 python -m tutr --help

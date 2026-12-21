@@ -11,7 +11,7 @@ Your application supplies the agent, learner interface and host services; Tutr i
 Use Python 3.12 or later in your application's environment; 3.12, 3.13 and 3.14 are tested:
 
 ```bash
-uv add 'tutr-dev==1.0.0rc1'
+uv add 'tutr-dev==1.0.0rc2'
 ```
 
 The distribution is `tutr-dev`; import `tutr`.
