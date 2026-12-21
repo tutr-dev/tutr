@@ -42,13 +42,15 @@ Run the build after changing links or headings.
 
 ## Brand provenance
 
-The theme follows `tutr-dev/platform`'s `packages/brand/src/theme.css`, `fonts.css`, `logo.svg` and `favicon.svg`.
-The logo and favicon are copied verbatim; `src/styles/brand.css` maps the eclipse palette into Starlight variables.
-Host Grotesk is self-hosted through the pinned Fontsource package.
-The site is dark-only, matching tutr.dev, and does not request fonts from Google.
-The decorative hero uses the same overlapping sun and ring motif.
-Keep these assets and values aligned when the GTM brand changes.
-The docs build does not depend on access to the platform repository.
+The theme follows Tutr's Done design system: warm paper, deep green and one lime "done" moment.
+`src/styles/brand.css` copies the system's colour, type and radius tokens and maps them into Starlight variables.
+The favicon is the Done app icon, copied verbatim.
+The logo is the Done lockup: the mark's exact paths beside the lowercase wordmark, outlined from Bricolage Grotesque 700.
+Bricolage Grotesque and DM Mono are self-hosted through pinned Fontsource packages.
+The site is paper only, with no dark theme or theme selector, and does not request fonts from Google.
+The home hero carries the system's one tick underline, under the word "doing".
+Keep these assets and values aligned when the brand changes.
+The docs build does not depend on access to the design system.
 
 ## Hosting at docs.tutr.dev
 

@@ -14,7 +14,7 @@ export default defineConfig({
       title: 'Tutr Docs',
       description: 'Learn with Tutr, write Agent Courses, and build tutoring into your agent harness.',
       favicon: '/favicon.svg',
-      logo: { src: './public/logo.svg', replacesTitle: false },
+      logo: { src: './public/logo.svg', replacesTitle: true },
       customCss: ['./src/styles/brand.css'],
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
@@ -22,7 +22,9 @@ export default defineConfig({
         ThemeProvider: './src/components/ThemeProvider.astro',
         ThemeSelect: './src/components/Empty.astro',
       },
-      head: [{ tag: 'meta', attrs: { name: 'theme-color', content: '#000000' } }],
+      head: [{ tag: 'meta', attrs: { name: 'theme-color', content: '#F6F3EC' } }],
+      // The Done brand is paper only, so code blocks use one light theme whatever the page theme.
+      expressiveCode: { themes: ['starlight-light'], useStarlightUiThemeColors: true },
       // Entry file paths are relative to this package (for example ../cli.md).
       editLink: { baseUrl: 'https://github.com/tutr-dev/tutr/edit/main/docs/site/' },
       sidebar: [
