@@ -1,11 +1,8 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
-  <img alt="Tutr: turn the agent you already use into a one-to-one tutor." src=".github/assets/banner-light.svg" width="100%">
-</picture>
+<img alt="Tutr. Learn AI by doing. An open SDK and CLI for Agent Courses." src=".github/assets/banner.svg" width="100%">
 
-An open SDK and CLI that run [Agent Courses](https://github.com/agentcourses/agentcourses) inside Claude Code, Codex and other agent hosts, with durable, truthful progress.
+An open SDK and CLI that turn the AI you already use into a one-to-one tutor for [Agent Courses](https://github.com/agentcourses/agentcourses).
 
 [![CI](https://github.com/tutr-dev/tutr/actions/workflows/gates.yml/badge.svg?branch=main)](https://github.com/tutr-dev/tutr/actions/workflows/gates.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -25,6 +22,7 @@ An open SDK and CLI that run [Agent Courses](https://github.com/agentcourses/age
 
 Tutr teaches by doing.
 You work on something real in your own folder, one step at a time.
+Every lesson ends with something new you can do.
 Your agent teaches each step and builds alongside you, while you make the decisions and explain your choices.
 Tutr keeps the course state, decides what counts as progress and tells the agent what to do next.
 
@@ -44,7 +42,7 @@ minimal is at lesson intro, step goal; 0 of 3 lessons passed, 0 skipped, 3 left 
 ## Why Tutr
 
 - **Courses are plain Markdown.** A course is a folder of `COURSE.md` and `LESSON.md` files in the open Agent Courses format. You can review it, diff it and fork it.
-- **Bring your own agent.** Tutr runs inside the agent you already pay for. It pays for no inference and runs no learner code itself.
+- **Bring your own AI.** Tutr runs in the AI you already use. It pays for no inference and runs no learner code itself.
 - **Progress is honest.** An objective counts as met only when its evidence and the learner's own decisions are reported. Skipped work never shows as passed.
 - **State stays local.** Sessions live in your folder's `.agents/` directory, survive restarts and need no account.
 - **Agents get one clear next step.** Every command can return a JSON envelope with the current step, the legal actions and advice for the agent.
@@ -149,7 +147,7 @@ Python 3.12, 3.13 and 3.14 are supported on macOS and Linux.
 
 ## Status
 
-`1.0.0rc1` is the first release candidate for Tutr 1.0.0, for macOS and Linux, teaching through Claude Code and Codex.
+`1.0.0rc1` is the first release candidate for Tutr 1.0.0, for macOS and Linux.
 The [stability policy](docs/stability.md) says what 1.0.0 will keep compatible, and [host qualification](docs/hosts.md) says which hosts are qualified so far.
 The default `host-attested` profile trusts the host to report checks and learner replies honestly; it cannot independently prove where a reply came from.
 See the [changelog](CHANGELOG.md) for known limits.
