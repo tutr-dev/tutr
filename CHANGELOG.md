@@ -7,12 +7,12 @@ A release is the `v<version>` tag that matches `tutr.__version__`.
 ## 1.0.0rc2 - Unreleased
 
 The second release candidate for Tutr 1.0.0.
-It carries the Tutr Done brand; courses, sessions and commands behave as in 1.0.0rc1.
+It carries Tutr's new look; courses, sessions and commands behave as in 1.0.0rc1.
 The Tutr plugin runs it with `uvx --from tutr-dev==1.0.0rc2`.
 
 ### Changed
 
-- The Tutr Done brand in the README and documentation site, with package and plugin descriptions that name no host.
+- Tutr's new look in the README and documentation site, with package and plugin descriptions that name no host.
 - `tutr --help` opens with the same summary as the package description.
 
 ## 1.0.0rc1 - 2026-12-10
