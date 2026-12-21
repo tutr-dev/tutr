@@ -71,8 +71,8 @@ To pick up later in a new conversation, ask it to **"resume my Tutr course"**.
 The [plugin guide](plugins/tutr/README.md) has the details.
 
 > [!NOTE]
-> `1.0.0rc1` is a release candidate for Tutr 1.0.0.
-> Run the CLI with `uvx --from tutr-dev==1.0.0rc1 tutr`, or install it with `uv tool install tutr-dev==1.0.0rc1`.
+> `1.0.0rc2` is a release candidate for Tutr 1.0.0.
+> Run the CLI with `uvx --from tutr-dev==1.0.0rc2 tutr`, or install it with `uv tool install tutr-dev==1.0.0rc2`.
 
 ## Write a course
 
@@ -147,7 +147,7 @@ Python 3.12, 3.13 and 3.14 are supported on macOS and Linux.
 
 ## Status
 
-`1.0.0rc1` is the first release candidate for Tutr 1.0.0, for macOS and Linux.
+`1.0.0rc2` is the second release candidate for Tutr 1.0.0, for macOS and Linux.
 The [stability policy](docs/stability.md) says what 1.0.0 will keep compatible, and [host qualification](docs/hosts.md) says which hosts are qualified so far.
 The default `host-attested` profile trusts the host to report checks and learner replies honestly; it cannot independently prove where a reply came from.
 See the [changelog](CHANGELOG.md) for known limits.

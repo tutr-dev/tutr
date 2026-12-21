@@ -14,7 +14,7 @@ The plugin fetches Tutr for you; you do not need a separate Python package insta
 Your host supplies its usual model, account and network access.
 The current SDK supports local POSIX workspaces on macOS and Linux; Windows is not a supported installation target.
 
-The plugin runs `tutr-dev==1.0.0rc1` from PyPI through uv the first time it is needed.
+The plugin runs `tutr-dev==1.0.0rc2` from PyPI through uv the first time it is needed.
 
 ## Add the plugin
 
@@ -46,7 +46,7 @@ Ask your agent:
 Start the Tutr example.
 ```
 
-The agent installs `gh:tutr-dev/tutr@v1.0.0rc1#examples/reusable-prompt`, the example as it was at this release.
+The agent installs `gh:tutr-dev/tutr@v1.0.0rc2#examples/reusable-prompt`, the example as it was at this release.
 Tutr pins that snapshot when the course is first installed.
 The agent installs the example and guides you through its first lesson.
 Approve the Tutr launcher command when your host asks.
@@ -87,7 +87,7 @@ See [how Tutr works](concepts.md) for the boundaries.
 For authors and integrators, install the CLI from PyPI with uv:
 
 ```bash
-uv tool install 'tutr-dev==1.0.0rc1'
+uv tool install 'tutr-dev==1.0.0rc2'
 tutr --help
 ```
 

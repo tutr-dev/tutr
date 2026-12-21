@@ -12,7 +12,7 @@ from packaging.utils import canonicalize_name
 
 def check_package(consumer):
     installed = consumer.inspect()
-    assert installed["version"] == installed["metadata_version"] == "1.0.0rc1"
+    assert installed["version"] == installed["metadata_version"] == "1.0.0rc2"
     assert installed["distribution_name"] == "tutr-dev"
     assert installed["python"] == list(sys.version_info[:3])
     assert Path(installed["file"]).is_relative_to(consumer.directory / "venv")
@@ -89,7 +89,7 @@ def check_package(consumer):
         assert "agentcourses" not in json.dumps(schema)
     for command in ([consumer.console], [consumer.python, "-I", "-m", "tutr"]):
         result = consumer.run(*command, "--version")
-        expected = (0, "1.0.0rc1\n", "")
+        expected = (0, "1.0.0rc2\n", "")
         assert (result.returncode, result.stdout, result.stderr) == expected
 
 
